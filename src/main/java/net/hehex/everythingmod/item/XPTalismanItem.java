@@ -2,23 +2,32 @@ package net.hehex.everythingmod.item;
 
 import net.hehex.everythingmod.component.ModComponents;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.function.Consumer;
 
 public class XPTalismanItem extends Item {
 
     private static final int COOLDOWN_TICKS = 15;
+
+    // Wartość XP zapisywana w orbie jest w NBT typu short,
+    // dlatego jeden orb nie może mieć więcej niż 32767 XP.
+    private static final int MAX_ORB_VALUE = Short.MAX_VALUE;
 
     public XPTalismanItem(Properties properties) {
         super(properties);
@@ -33,7 +42,7 @@ public class XPTalismanItem extends Item {
         ItemStack stack = player.getItemInHand(hand);
 
         // Logikę wykonujemy tylko na serwerze.
-        if (level.isClientSide()) {
+        if (!(level instanceof ServerLevel serverLevel)) {
             return InteractionResult.SUCCESS;
         }
 
@@ -53,11 +62,22 @@ public class XPTalismanItem extends Item {
 
         if (storedXp > 0) {
 
-            player.giveExperiencePoints(storedXp);
-
-            // Usuwamy komponent.
-            // Dzięki temu talizman wraca do tekstury inactive.
+            // Usuwamy komponenty.
+            // Talizman wraca do tekstury inactive i traci połysk.
             stack.remove(ModComponents.STORED_XP);
+            stack.remove(DataComponents.ENCHANTMENT_GLINT_OVERRIDE);
+
+            // Cooldown ustawiamy PRZED hurtAndBreak, bo przy ostatnim
+            // użyciu talizman znika ze stacka.
+            player.getCooldowns().addCooldown(
+                    stack,
+                    COOLDOWN_TICKS
+            );
+
+            // XP wraca jako zwykłe orby (jak z Bottle o' Enchanting).
+            spawnOrbs(serverLevel, player, storedXp);
+
+            playPickupSound(serverLevel, player, 1.2F);
 
             // Zużycie 1 durability.
             EquipmentSlot slot =
@@ -69,12 +89,6 @@ public class XPTalismanItem extends Item {
                     1,
                     player,
                     slot
-            );
-
-            // 15 ticków cooldownu.
-            player.getCooldowns().addCooldown(
-                    stack,
-                    COOLDOWN_TICKS
             );
 
             return InteractionResult.SUCCESS;
@@ -95,23 +109,98 @@ public class XPTalismanItem extends Item {
                     currentXp
             );
 
-            player.giveExperiencePoints(-currentXp);
-
-            // Dźwięk podnoszenia XP.
-            player.playSound(
-                    SoundEvents.EXPERIENCE_ORB_PICKUP,
-                    1.0F,
-                    1.0F
+            // Połysk jak na zaklętych przedmiotach.
+            stack.set(
+                    DataComponents.ENCHANTMENT_GLINT_OVERRIDE,
+                    true
             );
 
-            // Cooldown 15 ticków.
+            player.giveExperiencePoints(-currentXp);
+
+            playPickupSound(serverLevel, player, 0.8F);
+
             player.getCooldowns().addCooldown(
                     stack,
                     COOLDOWN_TICKS
             );
+
+            return InteractionResult.SUCCESS;
         }
 
+        // ==========================================
+        // NIE MA CO ZABRAĆ
+        // ==========================================
+
+        player.sendOverlayMessage(
+                Component.translatable("message.xptalisman.no_xp")
+        );
+
+        player.getCooldowns().addCooldown(
+                stack,
+                COOLDOWN_TICKS
+        );
+
         return InteractionResult.SUCCESS;
+    }
+
+    // ==========================================
+    // ORBY XP
+    // ==========================================
+
+    private static void spawnOrbs(
+            ServerLevel level,
+            Player player,
+            int xp
+    ) {
+        // Środek ciała gracza - orb od razu leży w zasięgu zbierania.
+        Vec3 position = new Vec3(
+                player.getX(),
+                player.getY(0.5D),
+                player.getZ()
+        );
+
+        int remaining = xp;
+
+        while (remaining > 0) {
+
+            int value = Math.min(remaining, MAX_ORB_VALUE);
+            remaining -= value;
+
+            ExperienceOrb orb = new ExperienceOrb(
+                    level,
+                    position,
+                    Vec3.ZERO,
+                    value
+            );
+
+            // Konstruktor nadaje orbowi losową prędkość (stąd "latanie"
+            // wokół gracza). Zerujemy ją, żeby orb został w miejscu
+            // i został zebrany w kolejnym ticku.
+            orb.setDeltaMovement(Vec3.ZERO);
+
+            level.addFreshEntity(orb);
+        }
+    }
+
+    // ==========================================
+    // DŹWIĘK
+    // ==========================================
+
+    private static void playPickupSound(
+            ServerLevel level,
+            Player player,
+            float pitch
+    ) {
+        level.playSound(
+                null,
+                player.getX(),
+                player.getY(),
+                player.getZ(),
+                SoundEvents.EXPERIENCE_ORB_PICKUP,
+                SoundSource.PLAYERS,
+                0.8F,
+                pitch
+        );
     }
 
     // ==========================================
@@ -131,6 +220,15 @@ public class XPTalismanItem extends Item {
                 ModComponents.STORED_XP,
                 0
         );
+
+        // Pusty talizman: krótki szary napis zamiast "0 (0 XP)".
+        if (storedXp <= 0) {
+            textConsumer.accept(
+                    Component.translatable("tooltip.xptalisman.empty")
+                            .withStyle(ChatFormatting.GRAY)
+            );
+            return;
+        }
 
         int storedLevel = getLevelFromXp(storedXp);
 

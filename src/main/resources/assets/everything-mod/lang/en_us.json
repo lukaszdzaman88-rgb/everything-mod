@@ -7,6 +7,8 @@
   "item.everything-mod.soul_of_the_creeper": "Soul Of The Creeper",
 
   "tooltip.xptalisman.stored_xp" : "Stored Level: %s (%s XP)",
+  "tooltip.xptalisman.empty": "Empty",
+  "message.xptalisman.no_xp": "You have no XP to store",
 
   "gui.everything_mod.enchanting.reroll": "Re-roll",
 

@@ -10,6 +10,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Rarity;
 
 import java.util.function.Function;
 
@@ -39,6 +41,8 @@ public class ModItems {
             new Item.Properties()
                     .stacksTo(1)
                     .durability(10)
+                    .rarity(Rarity.UNCOMMON)
+                    .repairable(Items.EMERALD)
     );
     public static final Item SPAWNER_SHARD = register(
             ModItemIDs.SPAWNER_SHARD,
