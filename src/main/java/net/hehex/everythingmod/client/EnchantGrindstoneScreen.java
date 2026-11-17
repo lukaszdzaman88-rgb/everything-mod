@@ -22,8 +22,8 @@ import net.minecraft.world.item.enchantment.Enchantment;
 
 /**
  * Ekran Grindstone'a (okno 176 px jak w vanilla, margines 7 px):
- *  - po lewej słupek i ramka jak w vanillowym Grindstone'ie ze slotem przedmiotu, strzałką w dół
- *    i slotem wyniku,
+ *  - po lewej dwa słupki i ramka jak w vanillowym Grindstone'ie (słupek - ramka - słupek) ze slotem
+ *    przedmiotu, strzałką w dół i slotem wyniku,
  *  - po prawej lista enchantów jako przyciski w rozmiarze ze stołu do enchantowania (108 x 19)
  *    i w kolorze zwykłego przycisku "Select all"; zaznaczony przycisk jest "wciśnięty"
  *    (sprite wyłączonego przycisku),
@@ -36,12 +36,13 @@ public class EnchantGrindstoneScreen extends AbstractContainerScreen<EnchantGrin
     /* ---- układ okna (piksele GUI, względem lewego górnego rogu okna) ---- */
     private static final int WINDOW_HEIGHT = 172;
 
-    // Lewy słupek jak w vanillowym Grindstone'ie: ta sama ramka, tylko wąska i wysoka. Dzieli lewą
-    // krawędź z ramką slotów (jak w vanilla). Układ jest policzony tak, żeby zmieścić się w 176 px:
-    // słupek + ramka (35) + 4 + przyciski (108) + 3 + suwak (12) = 162 px między marginesami 7 px.
+    // Dwa słupki jak w vanillowym Grindstone'ie (po obu stronach ramki): ta sama ramka co przy slotach,
+    // tylko wąska i wysoka. Każdy dzieli krawędź z ramką slotów (jak w vanilla). Układ jest policzony
+    // tak, żeby zmieścić się w 176 px: słupek + ramka + słupek (38) + 2 + przyciski (108) + 2 + suwak (12)
+    // = 162 px między marginesami 7 px.
     private static final int PILLAR_X = 7;
     private static final int PILLAR_Y = 28;
-    private static final int PILLAR_W = 8;
+    private static final int PILLAR_W = 6;
     private static final int PILLAR_H = 49;
 
     // Ramka slotów: 28 px szerokości, sloty oddalone o 3 px od bocznych krawędzi.
@@ -49,6 +50,9 @@ public class EnchantGrindstoneScreen extends AbstractContainerScreen<EnchantGrin
     private static final int COLUMN_Y = 18;
     private static final int COLUMN_W = 28;
     private static final int COLUMN_H = 57;
+
+    // Prawy słupek: lustro lewego, dzieli prawą krawędź ramki.
+    private static final int RIGHT_PILLAR_X = COLUMN_X + COLUMN_W - 1;
 
     // Strzałka w dół między slotami (11 px wysokości, wycentrowana w wolnym miejscu 39..53).
     private static final int ARROW_SHAFT_X = COLUMN_X + 12;
@@ -61,7 +65,7 @@ public class EnchantGrindstoneScreen extends AbstractContainerScreen<EnchantGrin
     private static final int ARROW_HEAD_ROWS = 6;
 
     // Przyciski enchantów: dokładnie jak w stole do enchantowania (108 x 19).
-    private static final int ROW_X = 46;
+    private static final int ROW_X = RIGHT_PILLAR_X + PILLAR_W + 2;
     private static final int ROW_Y = 18;
     private static final int ROW_W = 108;
     private static final int ROW_H = 19;
@@ -232,10 +236,11 @@ public class EnchantGrindstoneScreen extends AbstractContainerScreen<EnchantGrin
         this.drawScrollbar(graphics, entries.size());
     }
 
-    /** Słupek i ramka jak w vanillowym Grindstone'ie + tła slotów + strzałka w dół. */
+    /** Słupki i ramka jak w vanillowym Grindstone'ie + tła slotów + strzałka w dół. */
     private void drawColumn(GuiGraphicsExtractor graphics, int x, int y) {
-        // Słupek pierwszy: ramka slotów nadpisuje jego prawą krawędź (wspólna linia jak w vanilla).
+        // Słupki pierwsze: ramka slotów nadpisuje ich wspólne krawędzie (jedna linia jak w vanilla).
         drawRim(graphics, x + PILLAR_X, y + PILLAR_Y, PILLAR_W, PILLAR_H);
+        drawRim(graphics, x + RIGHT_PILLAR_X, y + PILLAR_Y, PILLAR_W, PILLAR_H);
         drawRim(graphics, x + COLUMN_X, y + COLUMN_Y, COLUMN_W, COLUMN_H);
 
         // Tła wszystkich slotów (wgłębione kwadraty 18 x 18 jak w vanilla).
