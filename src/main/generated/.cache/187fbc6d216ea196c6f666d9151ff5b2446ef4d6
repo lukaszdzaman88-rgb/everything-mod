@@ -1,9 +1,11 @@
 // 26.2	-999999999-01-01T00:00:00	Everything Mod/Model Definitions
+603b373e53bb996a6eb56b0e9b45e5e81cc606f3 assets/everything-mod/items/runic_tome.json
 4c58a34bbe05d39c304be773e7643004f52d297d assets/everything-mod/items/soul_of_the_creeper.json
 937212a8d55f8878183848a8fe57ebdbbaecbe22 assets/everything-mod/items/soul_of_the_skeleton.json
 a8086df29f6eda6e7a28167462569fa352a94fd7 assets/everything-mod/items/soul_of_the_spider.json
 8be3bd9637f052b65410760bdb47c64f0a09cf53 assets/everything-mod/items/soul_of_the_zombie.json
 30a1f3d70c8bbac3946e7f6bbbb61d481ca476cc assets/everything-mod/items/spawner_shard.json
+d1bec3c943e94f9ed11b6838883760f524b5e8d8 assets/everything-mod/models/item/runic_tome.json
 393a04a68085c72905ff1f17928fb6060fd88db7 assets/everything-mod/models/item/soul_of_the_creeper.json
 28efe2713ae619ed4b8ad2a8d159f60715a140cd assets/everything-mod/models/item/soul_of_the_skeleton.json
 ef93382d2ab866a73de15ef6834aaf5b735542f1 assets/everything-mod/models/item/soul_of_the_spider.json

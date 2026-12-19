@@ -50,6 +50,12 @@ public class ModItems {
             new Item.Properties()
                     .stacksTo(64)
     );
+    public static final Item RUNIC_TOME = register(
+            ModItemIDs.RUNIC_TOME,
+            Item::new,
+            new Item.Properties()
+                    .stacksTo(64)
+    );
     public static final Item SOUL_OF_THE_ZOMBIE = register(
             ModItemIDs.SOUL_OF_THE_ZOMBIE,
             SpawnerSoulItem::new,

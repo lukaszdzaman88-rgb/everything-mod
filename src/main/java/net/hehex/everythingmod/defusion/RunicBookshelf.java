@@ -36,7 +36,7 @@ public final class RunicBookshelf {
     public static final Block BLOCK = Registry.register(
             BuiltInRegistries.BLOCK,
             BLOCK_KEY,
-            new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.BOOKSHELF).setId(BLOCK_KEY))
+            new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE).setId(BLOCK_KEY))
     );
 
     public static final Item ITEM = Registry.register(
