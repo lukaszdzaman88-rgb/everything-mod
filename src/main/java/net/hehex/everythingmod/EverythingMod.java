@@ -7,6 +7,7 @@ import net.hehex.everythingmod.component.ModComponents;
 import net.hehex.everythingmod.item.ModItems;
 import net.hehex.everythingmod.loot.SpawnerLoot;
 import net.hehex.everythingmod.loot.SpawnerSoulLoot;
+import net.hehex.everythingmod.spawnerblade.SpawnerBladeAbility;
 import net.minecraft.resources.Identifier;
 
 import org.slf4j.Logger;
@@ -24,6 +25,7 @@ public class EverythingMod implements ModInitializer {
 		ModComponents.initialize();
 		SpawnerLoot.initialize();
 		SpawnerSoulLoot.initialize();
+		SpawnerBladeAbility.initialize();
 
 	}
 

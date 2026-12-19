@@ -12,6 +12,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.ToolMaterial;
 
 import java.util.function.Function;
 
@@ -81,6 +82,25 @@ public class ModItems {
                     .stacksTo(64)
     );
 
+    // PLACEHOLDER - docelowo dostanie własną recepturę i teksturę.
+    public static final Item IRON_ROD = register(
+            ModItemIDs.create("iron_rod"),
+            Item::new,
+            new Item.Properties()
+                    .stacksTo(64)
+    );
+
+    // Obrażenia jak żelazny miecz: 3.0F + 2.0 (żelazo) + 1 (gracz) = 6.
+    // Attack speed -2.6 zamiast -2.4 (1.4 uderzenia/s zamiast 1.6).
+    // Durability 275 = 250 (żelazo) + 10%.
+    public static final Item SPAWNER_BLADE = register(
+            ModItemIDs.create("spawner_blade"),
+            SpawnerBladeItem::new,
+            new Item.Properties()
+                    .sword(ToolMaterial.IRON, 3.0F, -2.6F)
+                    .durability(275)
+    );
+
     public static void initialize() {
 
         SpawnerSoulRegistry.register(
@@ -108,7 +128,10 @@ public class ModItems {
                     entries.accept(ModItems.SPAWNER_SHARD);
                 entries.accept(ModItems.SOUL_OF_THE_SKELETON);
                 entries.accept(ModItems.SOUL_OF_THE_SPIDER);
-                entries.accept(ModItems.SOUL_OF_THE_CREEPER);});
+                entries.accept(ModItems.SOUL_OF_THE_CREEPER);
+                entries.accept(ModItems.IRON_ROD);});
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.COMBAT)
+                .register(entries -> entries.accept(ModItems.SPAWNER_BLADE));
     }
 
 
