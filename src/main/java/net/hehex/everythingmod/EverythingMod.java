@@ -7,6 +7,8 @@ import net.hehex.everythingmod.component.ModComponents;
 import net.hehex.everythingmod.item.ModItems;
 import net.hehex.everythingmod.loot.SpawnerLoot;
 import net.hehex.everythingmod.loot.SpawnerSoulLoot;
+import net.hehex.everythingmod.sigil.SigilItems;
+import net.hehex.everythingmod.sigil.SigilWeaponAbility;
 import net.hehex.everythingmod.spawnerblade.SpawnerBladeAbility;
 import net.minecraft.resources.Identifier;
 
@@ -26,6 +28,8 @@ public class EverythingMod implements ModInitializer {
 		SpawnerLoot.initialize();
 		SpawnerSoulLoot.initialize();
 		SpawnerBladeAbility.initialize();
+		SigilItems.initialize();
+		SigilWeaponAbility.initialize();
 
 	}
 

@@ -51,6 +51,12 @@ public final class SpawnerBladeMinions {
             EntityTypes.SPIDER
     );
 
+    /** Sługa znika po 120 sekundach od przywołania. */
+    public static final int LIFETIME_TICKS = 120 * 20;
+
+    /** Co ile ticków nad sługą pojawia się serduszko (jak przy breedingu). */
+    private static final int HEART_INTERVAL_TICKS = 10;
+
     /** Maksymalna odległość od właściciela, w której sługa szuka celów. */
     private static final double MAX_TARGET_DISTANCE_FROM_OWNER = 32.0D;
 
@@ -64,6 +70,9 @@ public final class SpawnerBladeMinions {
         final Mob mob;
         final UUID owner;
 
+        /** Tick serwera, w którym sługa został przywołany (do limitu 120 s). */
+        final int spawnTick;
+
         /** Ostatnie widziane "uderzenia" właściciela (jak w OwnerHurtTargetGoal wilka). */
         int seenOwnerAttackTimestamp;
         int seenOwnerHurtTimestamp;
@@ -71,9 +80,10 @@ public final class SpawnerBladeMinions {
         /** Cel wskazany przez właściciela - atakowany nawet, jeśli nie jest wrogim mobem. */
         UUID forcedTarget;
 
-        Minion(Mob mob, UUID owner) {
+        Minion(Mob mob, UUID owner, int spawnTick) {
             this.mob = mob;
             this.owner = owner;
+            this.spawnTick = spawnTick;
         }
     }
 
@@ -102,6 +112,42 @@ public final class SpawnerBladeMinions {
         return count;
     }
 
+    /**
+     * Usuwa najstarszego żywego sługę danego gracza (lista jest w kolejności
+     * przywołania). Zwraca false, jeśli nie było kogo usunąć.
+     */
+    public static boolean discardOldest(UUID owner) {
+        for (Minion minion : MINIONS) {
+            if (minion.owner.equals(owner) && minion.mob.isAlive()) {
+                poofAndDiscard(minion.mob);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Sługa znika w obłoczku dymu (bez dropu, bez XP, bez animacji śmierci). */
+    public static void vanish(Entity entity) {
+        if (entity instanceof Mob mob && isMinion(mob)) {
+            poofAndDiscard(mob);
+        }
+    }
+
+    private static void poofAndDiscard(Mob mob) {
+
+        if (mob.level() instanceof ServerLevel level) {
+            level.sendParticles(
+                    ParticleTypes.SMOKE,
+                    mob.getX(), mob.getY() + mob.getBbHeight() * 0.5D, mob.getZ(),
+                    12,
+                    0.3D, 0.4D, 0.3D,
+                    0.02D
+            );
+        }
+
+        mob.discard();
+    }
+
     public static void discardAll() {
         for (Minion minion : MINIONS) {
             minion.mob.discard();
@@ -113,7 +159,7 @@ public final class SpawnerBladeMinions {
     // PRZYWOŁANIE
     // ==========================================
 
-    public static void spawn(ServerPlayer owner, ServerLevel level) {
+    public static void spawn(ServerPlayer owner, ServerLevel level, int serverTick) {
 
         RandomSource random = owner.getRandom();
 
@@ -140,7 +186,7 @@ public final class SpawnerBladeMinions {
 
         level.addFreshEntity(mob);
 
-        MINIONS.add(new Minion(mob, owner.getUUID()));
+        MINIONS.add(new Minion(mob, owner.getUUID(), serverTick));
 
         level.sendParticles(
                 ParticleTypes.FLAME,
@@ -234,6 +280,25 @@ public final class SpawnerBladeMinions {
                 mob.discard();
                 iterator.remove();
                 continue;
+            }
+
+            // Minął limit czasu (120 s) - sługa znika.
+            if (serverTick - minion.spawnTick >= LIFETIME_TICKS) {
+                poofAndDiscard(mob);
+                iterator.remove();
+                continue;
+            }
+
+            // Serduszka jak przy breedingu - dzięki nim sługi odróżnisz od zwykłych mobów.
+            if ((serverTick + mob.getId()) % HEART_INTERVAL_TICKS == 0
+                    && mob.level() instanceof ServerLevel level) {
+                level.sendParticles(
+                        ParticleTypes.HEART,
+                        mob.getX(), mob.getY() + mob.getBbHeight() + 0.2D, mob.getZ(),
+                        1,
+                        0.3D, 0.15D, 0.3D,
+                        0.0D
+                );
             }
 
             // Słońce nie podpala sług (zombie i szkielety normalnie by płonęły).

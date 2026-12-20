@@ -8,7 +8,6 @@ import net.fabricmc.fabric.api.util.TriState;
 import net.hehex.everythingmod.EverythingMod;
 import net.hehex.everythingmod.item.ModItems;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -34,10 +33,11 @@ import java.util.UUID;
  *
  *  - Przytrzymanie PPM: broń iskrzy się (cząsteczki jak przy spawnerze),
  *    gracz jest spowolniony.
- *  - Po 3 s: obok gracza pojawia się sługa (zombie / szkielet / pająk),
- *    nakłada się cooldown 20 s.
- *  - Przez kolejne 10 s broń nadal iskrzy, a zwykłe uderzenia gracza
- *    mają 50% szans na podpalenie celu (jak Fire Aspect I = 4 s ognia).
+ *  - Po 2 s: obok gracza pojawia się sługa (zombie / szkielet / pająk),
+ *    nakłada się cooldown 15 s. Sługi mają serduszka nad głową, znikają po
+ *    120 s, nic nie dropią, a przy limicie 3 najstarszy ustępuje nowemu.
+ *  - Przez kolejne 7,5 s broń nadal iskrzy, a zwykłe uderzenia gracza
+ *    mają 20% szans na podpalenie celu (jak Fire Aspect I = 4 s ognia).
  *  - Na Spawner Blade nie da się nałożyć Fire Aspect.
  *  - Gracz nie rani sług, a sługi nie ranią gracza.
  */
@@ -50,23 +50,23 @@ public final class SpawnerBladeAbility {
     // USTAWIENIA - wszystko do zmiany w jednym miejscu
     // ==========================================
 
-    /** Jak długo trzeba trzymać PPM (3 s). */
-    public static final int CHARGE_TICKS = 60;
+    /** Jak długo trzeba trzymać PPM (2 s). */
+    public static final int CHARGE_TICKS = 40;
 
-    /** Cooldown zdolności po udanym przywołaniu (20 s). */
-    public static final int ABILITY_COOLDOWN_TICKS = 20 * 20;
+    /** Cooldown zdolności po udanym przywołaniu (15 s). */
+    public static final int ABILITY_COOLDOWN_TICKS = 15 * 20;
 
-    /** Jak długo broń iskrzy się po przywołaniu i podpala (10 s). */
-    public static final int GLOW_TICKS = 10 * 20;
+    /** Jak długo broń iskrzy się po przywołaniu i podpala (7,5 s). */
+    public static final int GLOW_TICKS = 150;
 
-    /** Maksymalna liczba sług jednego gracza naraz. */
+    /**
+     * Maksymalna liczba sług jednego gracza naraz.
+     * Przy próbie przywołania kolejnego najstarszy znika (patrz completeCharge).
+     */
     public static final int MAX_MINIONS = 3;
 
-    /** Krótki cooldown, gdy przywołanie się nie udało (limit sług). */
-    public static final int FAILED_COOLDOWN_TICKS = 40;
-
-    /** Szansa na podpalenie przy uderzeniu w trakcie świecenia. */
-    public static final float IGNITE_CHANCE = 0.5F;
+    /** Szansa na podpalenie przy uderzeniu w trakcie świecenia (20%). */
+    public static final float IGNITE_CHANCE = 0.2F;
 
     /** Fire Aspect I = 4 sekundy ognia. */
     public static final float IGNITE_SECONDS = 4.0F;
@@ -119,6 +119,17 @@ public final class SpawnerBladeAbility {
                 SpawnerBladeAbility::afterDamage
         );
 
+        // Sługa po "śmierci" po prostu znika: bez dropu przedmiotów i bez XP.
+        ServerLivingEntityEvents.ALLOW_DEATH.register(
+                (entity, source, damageAmount) -> {
+                    if (SpawnerBladeMinions.isMinion(entity)) {
+                        SpawnerBladeMinions.vanish(entity);
+                        return false;
+                    }
+                    return true;
+                }
+        );
+
         // Spawner Blade nie przyjmuje Fire Aspect (stół, kowadło, loot, itd.).
         EnchantmentEvents.ALLOW_ENCHANTING.register(
                 (enchantment, target, context) ->
@@ -160,7 +171,7 @@ public final class SpawnerBladeAbility {
             int used = player.getTicksUsingItem();
 
             // Im dłużej trzymasz, tym mocniej się iskrzy.
-            sparks(level, player, 1 + used / 20, used % 3 == 0);
+            sparks(level, player, 1 + (used * 3) / CHARGE_TICKS, used % 3 == 0);
 
             if (used >= CHARGE_TICKS) {
                 completeCharge(level, player);
@@ -169,7 +180,7 @@ public final class SpawnerBladeAbility {
             return;
         }
 
-        // ---- 10 s świecenia po przywołaniu ----
+        // ---- 7,5 s świecenia po przywołaniu ----
         Integer until = GLOW_UNTIL.get(player.getUUID());
 
         if (until == null) {
@@ -194,15 +205,14 @@ public final class SpawnerBladeAbility {
 
         player.stopUsingItem();
 
-        if (SpawnerBladeMinions.count(player.getUUID()) >= MAX_MINIONS) {
-            player.sendOverlayMessage(
-                    Component.translatable("message.spawner_blade.limit")
-            );
-            player.getCooldowns().addCooldown(stack, FAILED_COOLDOWN_TICKS);
-            return;
+        // Limit sług: zamiast odmawiać, najstarszy ustępuje miejsca nowemu.
+        while (SpawnerBladeMinions.count(player.getUUID()) >= MAX_MINIONS) {
+            if (!SpawnerBladeMinions.discardOldest(player.getUUID())) {
+                break;
+            }
         }
 
-        SpawnerBladeMinions.spawn(player, level);
+        SpawnerBladeMinions.spawn(player, level, tickCounter);
 
         player.getCooldowns().addCooldown(stack, ABILITY_COOLDOWN_TICKS);
 
@@ -302,7 +312,7 @@ public final class SpawnerBladeAbility {
         return !(attackerIsMinion && entity instanceof Player);
     }
 
-    /** 50% szans na podpalenie przy zwykłym uderzeniu w trakcie świecenia. */
+    /** 20% szans na podpalenie przy zwykłym uderzeniu w trakcie świecenia. */
     private static void afterDamage(
             LivingEntity entity,
             DamageSource source,

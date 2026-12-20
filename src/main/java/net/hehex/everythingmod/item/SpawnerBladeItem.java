@@ -25,7 +25,7 @@ import java.util.function.Consumer;
  */
 public class SpawnerBladeItem extends Item {
 
-    /** Praktycznie "w nieskończoność" - zdolność sama przerywa używanie po 3 s. */
+    /** Praktycznie "w nieskończoność" - zdolność sama przerywa używanie po 2 s. */
     private static final int USE_DURATION_TICKS = 72000;
 
     public SpawnerBladeItem(Properties properties) {
@@ -70,6 +70,10 @@ public class SpawnerBladeItem extends Item {
         );
         textConsumer.accept(
                 Component.translatable("tooltip.spawner_blade.hold")
+                        .withStyle(ChatFormatting.GRAY)
+        );
+        textConsumer.accept(
+                Component.translatable("tooltip.spawner_blade.limit")
                         .withStyle(ChatFormatting.GRAY)
         );
         textConsumer.accept(
