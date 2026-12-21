@@ -90,6 +90,35 @@ public final class SigilWeaponAbility {
     public static final double MISSING_KILL_BONUS = 0.05D;        // +5% szybkości ataku za zabójstwo
     public static final int MISSING_MAX_KILLS = 80;               // limit +400%
 
+    // ---- Wygląd (kwadratowy sigil i pociski) ----
+    /** Bok kwadratowego sigila nad głową (bloki). */
+    public static final float SIGIL_SQUARE_SIZE = 0.5F;
+
+    /** Ile bloków nad czubkiem głowy gracza zaczyna się dolna krawędź sigila. */
+    public static final float SIGIL_HEIGHT_ABOVE_HEAD = 1.0F;
+
+    /** O ile wyżej od czubka głowy leży środek kwadratu. */
+    private static final float SIGIL_LIFT = SIGIL_HEIGHT_ABOVE_HEAD + SIGIL_SQUARE_SIZE / 2.0F;
+
+    /**
+     * Wyprzedzenie kwadratu w ticków ruchu gracza. Pozycja kwadratu idzie przez serwer
+     * i sieć (ok. 2 ticki), a Twój własny gracz jest rysowany bez opóźnienia, więc bez
+     * wyprzedzenia kwadrat zostaje z tyłu i "odbija się" przy skoku.
+     * Za dużo = kwadrat wyprzedza gracza, za mało = zostaje z tyłu. 0 = bez wyprzedzenia.
+     */
+    public static final float SIGIL_LEAD_TICKS = 2.0F;
+
+    /** Wygładzanie prędkości gracza (0..1; więcej = szybsza reakcja, ale bardziej "szarpie"). */
+    private static final double SIGIL_VELOCITY_SMOOTHING = 0.5D;
+
+    /** Co ile ticków sigil obraca się o 45 stopni (5 ticków = 0,25 s). */
+    public static final int SIGIL_ROTATION_STEP_TICKS = 5;
+
+    /** Bok kwadratowego pocisku (ten sam kwadrat, mniejszy). */
+    public static final float BOLT_SQUARE_SIZE = 0.15F;
+
+    private static final float QUARTER_TURN_STEP = (float) (Math.PI / 4.0D); // 45 stopni
+
     // ---- Pociski ----
     private static final double BOLT_SPEED = 1.1D;                // bloków na tick
     private static final int BOLT_MAX_AGE_TICKS = 80;
@@ -109,6 +138,10 @@ public final class SigilWeaponAbility {
         Vec3 center;                                  // środek sigila na ziemi
         int nextShotTick;
         int insideTicks;                              // ile ticków gracz stał w sigilu (Demonic)
+        UUID displayId;                               // kwadratowy sigil nad głową (Devil, Missing Texture)
+        Vec3 lastOwnerPos;                            // pozycja właściciela w poprzednim ticku
+        Vec3 ownerVelocity = Vec3.ZERO;               // wygładzona prędkość właściciela (bloków na tick)
+        float angle;                                  // aktualny obrót kwadratu (radiany)
         final Set<Long> protectedBlocks = new HashSet<>();
 
         Sigil(SigilKind kind, UUID owner, ResourceKey<Level> dimension, int endTick) {
@@ -128,6 +161,7 @@ public final class SigilWeaponAbility {
         Vec3 pos;
         Vec3 velocity;
         int age;
+        UUID displayId;                               // kwadratowy pocisk
 
         Bolt(ResourceKey<Level> dimension, SigilKind kind, UUID owner, UUID target,
              float damage, Vec3 pos, Vec3 velocity) {
@@ -160,7 +194,11 @@ public final class SigilWeaponAbility {
 
         ServerTickEvents.END_SERVER_TICK.register(SigilWeaponAbility::onServerTick);
 
+        // Po awarii serwera mogły zostać kwadraty w świecie - sprzątamy je przy starcie.
+        ServerLifecycleEvents.SERVER_STARTED.register(SigilDisplays::killAll);
+
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            SigilDisplays.killAll(server);
             SIGILS.clear();
             BOLTS.clear();
             CORRUPTED.clear();
@@ -270,6 +308,13 @@ public final class SigilWeaponAbility {
 
         Vec3 pos = sigilPosition(sigil, owner);
 
+        // Devil i Missing Texture: kwadratowy sigil unosi się nad głową.
+        String model = SigilDisplays.modelFor(kind);
+
+        if (model != null) {
+            sigil.displayId = SigilDisplays.spawn(level, pos, model, SIGIL_SQUARE_SIZE, 0.0F, 0.0F);
+        }
+
         level.sendParticles(ParticleTypes.SMOKE, pos.x, pos.y + 0.2D, pos.z, 25, 0.5D, 0.2D, 0.5D, 0.02D);
         level.sendParticles(burstParticle(kind), pos.x, pos.y + 0.2D, pos.z, 25, 0.6D, 0.3D, 0.6D, 0.05D);
     }
@@ -305,10 +350,18 @@ public final class SigilWeaponAbility {
     // SIGILE
     // ==========================================
 
-    /** Gdzie sigil jest teraz (Devil unosi się nad głową właściciela, reszta leży na ziemi). */
+    /** Sigile, które unoszą się nad głową właściciela i za nim podążają. */
+    private static boolean followsOwner(SigilKind kind) {
+        return kind == SigilKind.CORRUPTED_DEVIL || kind == SigilKind.MISSING_TEXTURE;
+    }
+
+    /**
+     * Środek sigila: Devil i Missing Texture zawsze dokładnie SIGIL_HEIGHT_ABOVE_HEAD
+     * nad czubkiem głowy właściciela, Demonic leży na ziemi.
+     */
     private static Vec3 sigilPosition(Sigil sigil, ServerPlayer owner) {
-        if (sigil.kind == SigilKind.CORRUPTED_DEVIL) {
-            return owner.position().add(0.0D, owner.getBbHeight() + 0.9D, 0.0D);
+        if (followsOwner(sigil.kind)) {
+            return owner.position().add(0.0D, owner.getBbHeight() + SIGIL_LIFT, 0.0D);
         }
         return sigil.center;
     }
@@ -326,13 +379,15 @@ public final class SigilWeaponAbility {
 
             boolean ownerGone = owner == null || !owner.isAlive();
             boolean expired = tickCounter >= sigil.endTick;
-            boolean devilLeftLevel = sigil.kind == SigilKind.CORRUPTED_DEVIL
+            boolean devilLeftLevel = followsOwner(sigil.kind)
                     && owner != null && owner.level() != level;
 
             if (level == null || ownerGone || expired || devilLeftLevel) {
 
+                SigilDisplays.discard(server, sigil.displayId);
+
                 if (level != null) {
-                    Vec3 pos = owner != null && sigil.kind == SigilKind.CORRUPTED_DEVIL
+                    Vec3 pos = owner != null && followsOwner(sigil.kind)
                             ? sigilPosition(sigil, owner)
                             : sigil.center;
 
@@ -343,11 +398,62 @@ public final class SigilWeaponAbility {
                 continue;
             }
 
+            if (sigil.displayId != null) {
+                updateSigilSquare(level, owner, sigil);
+            }
+
             switch (sigil.kind) {
                 case DEMONIC_BLADE -> tickDemonic(level, owner, sigil);
                 case CORRUPTED_DEVIL -> tickDevil(level, owner, sigil);
                 case MISSING_TEXTURE -> tickMissingTexture(level, owner, sigil);
             }
+        }
+    }
+
+    /**
+     * Kwadrat podąża za głową gracza z lekkim wyprzedzeniem (patrz SIGIL_LEAD_TICKS),
+     * a co 0,25 s obraca się o kolejne 45 stopni.
+     *
+     * Posadzenie kwadratu na graczu jako pasażera nie działa (vanilla odrzuca takie
+     * jeżdżenie), więc ruch kompensujemy wyprzedzeniem.
+     */
+    private static void updateSigilSquare(ServerLevel level, ServerPlayer owner, Sigil sigil) {
+
+        Entity display = level.getEntity(sigil.displayId);
+
+        if (display == null) {
+            return;
+        }
+
+        // Prędkość właściciela z różnicy pozycji (serwer jej dla graczy nie trzyma).
+        Vec3 ownerPos = owner.position();
+
+        if (sigil.lastOwnerPos != null) {
+            Vec3 step = ownerPos.subtract(sigil.lastOwnerPos);
+
+            // Teleport / zmiana wymiaru: nie traktujemy skoku pozycji jak prędkości.
+            if (step.lengthSqr() > 4.0D) {
+                step = Vec3.ZERO;
+            }
+
+            sigil.ownerVelocity = sigil.ownerVelocity
+                    .scale(1.0D - SIGIL_VELOCITY_SMOOTHING)
+                    .add(step.scale(SIGIL_VELOCITY_SMOOTHING));
+        }
+
+        sigil.lastOwnerPos = ownerPos;
+
+        Vec3 pos = sigilPosition(sigil, owner)
+                .add(sigil.ownerVelocity.scale(SIGIL_LEAD_TICKS));
+
+        display.setPos(pos.x, pos.y, pos.z);
+
+        int elapsed = tickCounter - (sigil.endTick - sigil.kind.durationTicks);
+
+        if (elapsed > 0 && elapsed % SIGIL_ROTATION_STEP_TICKS == 0) {
+            sigil.angle = (elapsed / SIGIL_ROTATION_STEP_TICKS) * QUARTER_TURN_STEP;
+
+            SigilDisplays.rotate(level, sigil.displayId, SIGIL_SQUARE_SIZE, sigil.angle, 0.0F);
         }
     }
 
@@ -393,10 +499,8 @@ public final class SigilWeaponAbility {
         Vec3 pos = sigilPosition(sigil, owner);
 
         if (tickCounter % 3 == 0) {
-            ring(level, pos, 0.7D, 10, tickCounter * 0.15D, ParticleTypes.PORTAL);
-
-            // "Zepsuty" sigil: losowe iskry wokół.
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.x, pos.y, pos.z, 2, 0.5D, 0.15D, 0.5D, 0.1D);
+            // "Zepsuty" sigil: losowe iskry wokół kwadratu.
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.x, pos.y, pos.z, 2, 0.25D, 0.25D, 0.05D, 0.05D);
         }
 
         if (tickCounter < sigil.nextShotTick) {
@@ -426,32 +530,19 @@ public final class SigilWeaponAbility {
 
     private static void tickMissingTexture(ServerLevel level, ServerPlayer owner, Sigil sigil) {
 
-        if (tickCounter % 4 == 0) {
-            double rotation = tickCounter * 0.03D;
+        Vec3 pos = sigilPosition(sigil, owner);
 
-            ring(level, sigil.center, 2.0D, 28, rotation, ParticleTypes.ELECTRIC_SPARK);
-            ring(level, sigil.center, 1.2D, 14, -rotation, ParticleTypes.END_ROD);
-
-            // "Glitch": kilka losowych punktów w różnych miejscach sigila.
-            for (int i = 0; i < 3; i++) {
-                double dx = (owner.getRandom().nextDouble() - 0.5D) * 4.0D;
-                double dz = (owner.getRandom().nextDouble() - 0.5D) * 4.0D;
-
-                level.sendParticles(
-                        ParticleTypes.ENCHANTED_HIT,
-                        sigil.center.x + dx, sigil.center.y + 0.1D, sigil.center.z + dz,
-                        1, 0.0D, 0.0D, 0.0D, 0.0D
-                );
-            }
+        if (tickCounter % 3 == 0) {
+            // "Zepsuty kod" wokół kwadratu.
+            level.sendParticles(ParticleTypes.ENCHANTED_HIT, pos.x, pos.y, pos.z, 2, 0.25D, 0.25D, 0.05D, 0.0D);
         }
 
         if (tickCounter < sigil.nextShotTick) {
             return;
         }
 
-        Vec3 shootFrom = sigil.center.add(0.0D, 1.2D, 0.0D);
-
-        List<LivingEntity> targets = hostilesInRange(level, sigil.center, MISSING_RANGE);
+        // Zasięg 12 bloków liczony od sigila (nad głową).
+        List<LivingEntity> targets = hostilesInRange(level, pos, MISSING_RANGE);
 
         // Brak celów: czekamy, strzały padną zaraz po wejściu wroga w zasięg.
         if (targets.isEmpty()) {
@@ -460,7 +551,7 @@ public final class SigilWeaponAbility {
 
         // Strzela do WSZYSTKICH wrogów w zasięgu naraz.
         for (LivingEntity target : targets) {
-            fireBolt(level, owner, sigil, shootFrom, target, MISSING_DAMAGE);
+            fireBolt(level, owner, sigil, pos, target, MISSING_DAMAGE);
         }
 
         sigil.nextShotTick = tickCounter + MISSING_SHOT_INTERVAL_TICKS;
@@ -520,7 +611,7 @@ public final class SigilWeaponAbility {
 
         Vec3 velocity = direction.normalize().add(jitter).normalize().scale(BOLT_SPEED);
 
-        BOLTS.add(new Bolt(
+        Bolt bolt = new Bolt(
                 sigil.dimension,
                 sigil.kind,
                 owner.getUUID(),
@@ -528,7 +619,16 @@ public final class SigilWeaponAbility {
                 damage,
                 from,
                 velocity
-        ));
+        );
+
+        // Pocisk to ten sam kwadrat co sigil, tylko mniejszy (ustawiony jak "diament").
+        String model = SigilDisplays.modelFor(sigil.kind);
+
+        if (model != null) {
+            bolt.displayId = SigilDisplays.spawn(level, from, model, BOLT_SQUARE_SIZE, QUARTER_TURN_STEP, 0.0F);
+        }
+
+        BOLTS.add(bolt);
 
         level.sendParticles(burstParticle(sigil.kind), from.x, from.y, from.z, 10, 0.2D, 0.2D, 0.2D, 0.1D);
     }
@@ -547,6 +647,7 @@ public final class SigilWeaponAbility {
             bolt.age++;
 
             if (level == null || owner == null || bolt.age > BOLT_MAX_AGE_TICKS) {
+                SigilDisplays.discard(server, bolt.displayId);
                 iterator.remove();
                 continue;
             }
@@ -555,6 +656,7 @@ public final class SigilWeaponAbility {
 
             if (!(entity instanceof LivingEntity target) || !target.isAlive()) {
                 level.sendParticles(ParticleTypes.SMOKE, bolt.pos.x, bolt.pos.y, bolt.pos.z, 8, 0.2D, 0.2D, 0.2D, 0.02D);
+                SigilDisplays.discard(server, bolt.displayId);
                 iterator.remove();
                 continue;
             }
@@ -566,6 +668,7 @@ public final class SigilWeaponAbility {
             // Trafienie.
             if (distance <= BOLT_SPEED + 0.6D) {
                 hitTarget(level, owner, bolt, target);
+                SigilDisplays.discard(server, bolt.displayId);
                 iterator.remove();
                 continue;
             }
@@ -583,9 +686,13 @@ public final class SigilWeaponAbility {
 
             bolt.pos = bolt.pos.add(bolt.velocity);
 
-            // Ślad pocisku.
-            level.sendParticles(boltParticle(bolt.kind), bolt.pos.x, bolt.pos.y, bolt.pos.z, 2, 0.05D, 0.05D, 0.05D, 0.0D);
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, bolt.pos.x, bolt.pos.y, bolt.pos.z, 1, 0.15D, 0.15D, 0.15D, 0.05D);
+            if (bolt.displayId != null) {
+                SigilDisplays.move(level, bolt.displayId, bolt.pos);
+            }
+
+            // Lekki trail za pociskiem (dwa rodzaje cząsteczek, po jednej na tick).
+            level.sendParticles(trailMain(bolt.kind), bolt.pos.x, bolt.pos.y, bolt.pos.z, 1, 0.05D, 0.05D, 0.05D, 0.0D);
+            level.sendParticles(trailAccent(bolt.kind), bolt.pos.x, bolt.pos.y, bolt.pos.z, 1, 0.12D, 0.12D, 0.12D, 0.0D);
         }
     }
 
@@ -788,8 +895,14 @@ public final class SigilWeaponAbility {
         };
     }
 
-    private static ParticleOptions boltParticle(SigilKind kind) {
-        return kind == SigilKind.MISSING_TEXTURE ? ParticleTypes.END_ROD : ParticleTypes.PORTAL;
+    /** Główna cząsteczka trailu: fiolet/róż (Missing Texture) albo portalowa (Devil). */
+    private static ParticleOptions trailMain(SigilKind kind) {
+        return kind == SigilKind.MISSING_TEXTURE ? ParticleTypes.WITCH : ParticleTypes.PORTAL;
+    }
+
+    /** Dodatkowa cząsteczka trailu: czarny dym (Missing Texture) albo iskry (Devil). */
+    private static ParticleOptions trailAccent(SigilKind kind) {
+        return kind == SigilKind.MISSING_TEXTURE ? ParticleTypes.SMOKE : ParticleTypes.ELECTRIC_SPARK;
     }
 
     private static void windupParticles(ServerLevel level, ServerPlayer player, SigilKind kind, int used) {

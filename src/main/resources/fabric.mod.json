@@ -24,7 +24,8 @@
 		"client": [
 			"net.hehex.everythingmod.client.EnchantingRerollClient",
 			"net.hehex.everythingmod.client.GrindstoneClient",
-			"net.hehex.everythingmod.client.DefusionTableClient"
+			"net.hehex.everythingmod.client.DefusionTableClient",
+			"net.hehex.everythingmod.client.MeleeTooltipsClient"
 		],
 		"fabric-datagen": [
 			"net.hehex.everythingmod.EverythingModDataGenerator"

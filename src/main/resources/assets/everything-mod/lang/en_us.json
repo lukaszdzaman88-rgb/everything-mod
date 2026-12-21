@@ -1,4 +1,19 @@
 {
+  "attribute.name.attack_damage": "Melee Damage",
+  "attribute.name.attack_speed": "Melee Attack Speed",
+
+  "item.everything-mod.warrior_helmet": "Warrior Helmet",
+  "item.everything-mod.warrior_chestplate": "Warrior Chestplate",
+  "item.everything-mod.warrior_leggings": "Warrior Leggings",
+  "item.everything-mod.warrior_boots": "Warrior Boots",
+  "tooltip.warrior_helmet.1": "+2% Melee Damage",
+  "tooltip.warrior_chestplate.1": "+6% Melee Damage",
+  "tooltip.warrior_chestplate.2": "+6% Melee Attack Speed",
+  "tooltip.warrior_leggings.1": "+4% Melee Damage",
+  "tooltip.warrior_boots.1": "+2% Melee Attack Speed",
+  "tooltip.warrior_set.title": "Warrior Set (4 pieces):",
+  "tooltip.warrior_set.bonus": "30% less fall damage",
+
   "item.everything-mod.demonic_blade": "Demonic Blade",
   "item.everything-mod.corrupted_devil": "Corrupted Devil",
   "item.everything-mod.missing_texture": "Missing Texture",
