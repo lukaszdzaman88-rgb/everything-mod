@@ -1,11 +1,10 @@
 package net.hehex.everythingmod.client;
 
-import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+import net.hehex.everythingmod.melee.MeleeRounding;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -17,9 +16,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -133,8 +129,11 @@ public class MeleeTooltipsClient implements ClientModInitializer {
                 shown
         );
 
+        // Ta sama kolejność co na serwerze: Sharpness, potem zaokrąglenie.
         if (damage) {
-            value += sharpnessBonus(stack);
+            value = MeleeRounding.roundDamage(value + MeleeRounding.sharpnessBonus(stack));
+        } else {
+            value = MeleeRounding.roundAttackSpeed(value);
         }
 
         // Bez zmian - zostawiamy linię z vanilla.
@@ -179,6 +178,12 @@ public class MeleeTooltipsClient implements ClientModInitializer {
         double product = 1.0D;
 
         for (AttributeModifier modifier : instance.getModifiers()) {
+            // Korekty zaokrąglające dotyczą broni w ręce - tooltip zaokrągla sam.
+            if (modifier.id().equals(MeleeRounding.DAMAGE_ROUNDING_ID)
+                    || modifier.id().equals(MeleeRounding.SPEED_ROUNDING_ID)) {
+                continue;
+            }
+
             if (modifier.operation() == AttributeModifier.Operation.ADD_VALUE) {
                 if (!modifier.id().equals(weaponBaseId)) {
                     flat += modifier.amount();
@@ -191,25 +196,5 @@ public class MeleeTooltipsClient implements ClientModInitializer {
         }
 
         return (shown + flat) * (1.0D + sumBase) * product;
-    }
-
-    /** Sharpness: +1.0 za poziom I, potem +0.5 za każdy kolejny (jak w grze). */
-    private static double sharpnessBonus(ItemStack stack) {
-
-        ItemEnchantments enchantments = stack.get(DataComponents.ENCHANTMENTS);
-
-        if (enchantments == null) {
-            return 0.0D;
-        }
-
-        double bonus = 0.0D;
-
-        for (Object2IntMap.Entry<Holder<Enchantment>> entry : enchantments.entrySet()) {
-            if (entry.getKey().is(Enchantments.SHARPNESS)) {
-                bonus += 1.0D + 0.5D * (entry.getIntValue() - 1);
-            }
-        }
-
-        return bonus;
     }
 }

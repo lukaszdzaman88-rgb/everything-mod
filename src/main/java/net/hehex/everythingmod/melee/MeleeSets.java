@@ -60,6 +60,8 @@ public final class MeleeSets {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 apply(player);
+                // Na końcu: zaokrąglenie po wszystkich bonusach (zbroja, sigile, efekty).
+                MeleeRounding.apply(player);
             }
         });
     }
