@@ -52,6 +52,11 @@ public final class MeleeSets {
     }
 
     public static void initialize() {
+
+        // Vanilla NIE wysyła klientowi atrybutu obrażeń (speed wysyła), więc bez tego
+        // tooltip nie widziałby bonusów z zbroi, Strength itp.
+        Attributes.ATTACK_DAMAGE.value().setSyncable(true);
+
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 apply(player);

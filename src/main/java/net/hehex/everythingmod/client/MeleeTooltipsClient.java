@@ -9,11 +9,13 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -30,11 +32,11 @@ import java.util.Locale;
  * Vanilla pokazuje w opisie broni stałą liczbę ("6 Attack Damage"). Tutaj ta liczba
  * jest przeliczana tak, jak policzy ją gra przy uderzeniu:
  *
- *   obrażenia = (wartość z tooltipa) * (1 + suma bonusów % z atrybutu gracza)
- *               * (iloczyn mnożników "total") + Sharpness
+ *   obrażenia = (wartość z tooltipa + dodatki płaskie, np. Strength)
+ *               * (1 + suma bonusów %) * (iloczyn mnożników "total") + Sharpness
  *
  * czyli np. broń z 10 obrażeniami przy +10% z zbroi pokaże 11. Tak samo szybkość ataku.
- * Same nazwy ("Melee Damage", "Melee Attack Speed") przestawia plik lang.
+ * Same nazwy ("Melee Damage", "Melee Attack Speed") przestawia assets/minecraft/lang.
  *
  * Smite i Bane of Arthropods na razie NIE są wliczane (działają tylko na część mobów,
  * więc nie mają jednej "prawdziwej" liczby).
@@ -124,9 +126,11 @@ public class MeleeTooltipsClient implements ClientModInitializer {
             return null;
         }
 
-        double value = shown * multiplier(
+        double value = withPlayerBonuses(
                 player,
-                damage ? Attributes.ATTACK_DAMAGE : Attributes.ATTACK_SPEED
+                damage ? Attributes.ATTACK_DAMAGE : Attributes.ATTACK_SPEED,
+                damage ? Item.BASE_ATTACK_DAMAGE_ID : Item.BASE_ATTACK_SPEED_ID,
+                shown
         );
 
         if (damage) {
@@ -152,29 +156,41 @@ public class MeleeTooltipsClient implements ClientModInitializer {
     }
 
     /**
-     * Łączny mnożnik procentowy gracza dla atrybutu - tak jak liczy go gra:
-     * (1 + suma "base") * iloczyn (1 + każdy "total").
+     * Dolicza bonusy gracza do liczby z tooltipa - tak jak liczy je gra:
+     * (wartość + dodatki płaskie) * (1 + suma "base") * iloczyn (1 + każdy "total").
+     *
+     * @param weaponBaseId modyfikator bazowy broni - pomijany, bo to on jest już
+     *                     w liczbie z tooltipa (i może pochodzić z innej broni w ręce)
      */
-    private static double multiplier(Player player, Holder<Attribute> attribute) {
-
+    private static double withPlayerBonuses(
+            Player player,
+            Holder<Attribute> attribute,
+            Identifier weaponBaseId,
+            double shown
+    ) {
         AttributeInstance instance = player.getAttribute(attribute);
 
         if (instance == null) {
-            return 1.0D;
+            return shown;
         }
 
+        double flat = 0.0D;
         double sumBase = 0.0D;
         double product = 1.0D;
 
         for (AttributeModifier modifier : instance.getModifiers()) {
-            if (modifier.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_BASE) {
+            if (modifier.operation() == AttributeModifier.Operation.ADD_VALUE) {
+                if (!modifier.id().equals(weaponBaseId)) {
+                    flat += modifier.amount();
+                }
+            } else if (modifier.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_BASE) {
                 sumBase += modifier.amount();
             } else if (modifier.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL) {
                 product *= 1.0D + modifier.amount();
             }
         }
 
-        return (1.0D + sumBase) * product;
+        return (shown + flat) * (1.0D + sumBase) * product;
     }
 
     /** Sharpness: +1.0 za poziom I, potem +0.5 za każdy kolejny (jak w grze). */
