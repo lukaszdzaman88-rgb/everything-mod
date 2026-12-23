@@ -1,4 +1,20 @@
 {
+  "attribute.name.everything-mod.ranged_damage": "Ranged Damage",
+  "attribute.name.everything-mod.ranged_attack_speed": "Ranged Attack Speed",
+  "tooltip.everything-mod.ranged_stages": "Draw stages: %s",
+
+  "item.everything-mod.ranger_helmet": "Ranger Helmet",
+  "item.everything-mod.ranger_chestplate": "Ranger Chestplate",
+  "item.everything-mod.ranger_leggings": "Ranger Leggings",
+  "item.everything-mod.ranger_boots": "Ranger Boots",
+  "tooltip.ranger_helmet.1": "+2% Ranged Damage",
+  "tooltip.ranger_chestplate.1": "+6% Ranged Damage",
+  "tooltip.ranger_chestplate.2": "+6% Ranged Attack Speed",
+  "tooltip.ranger_leggings.1": "+4% Ranged Damage",
+  "tooltip.ranger_boots.1": "+2% Ranged Attack Speed",
+  "tooltip.ranger_set.title": "Ranger Set (4 pieces):",
+  "tooltip.ranger_set.bonus": "+10% movement speed",
+
   "item.everything-mod.warrior_helmet": "Warrior Helmet",
   "item.everything-mod.warrior_chestplate": "Warrior Chestplate",
   "item.everything-mod.warrior_leggings": "Warrior Leggings",

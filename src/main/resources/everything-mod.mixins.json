@@ -3,7 +3,8 @@
 	"package": "net.hehex.everythingmod.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
-		"EnchantmentMenuMixin"
+		"EnchantmentMenuMixin",
+		"RangedCombatMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

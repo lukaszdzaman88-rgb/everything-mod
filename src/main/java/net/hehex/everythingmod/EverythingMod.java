@@ -9,6 +9,9 @@ import net.hehex.everythingmod.loot.SpawnerLoot;
 import net.hehex.everythingmod.loot.SpawnerSoulLoot;
 import net.hehex.everythingmod.melee.MeleeItems;
 import net.hehex.everythingmod.melee.MeleeSets;
+import net.hehex.everythingmod.ranged.RangedArrows;
+import net.hehex.everythingmod.ranged.RangedItems;
+import net.hehex.everythingmod.ranged.RangedSets;
 import net.hehex.everythingmod.sigil.SigilItems;
 import net.hehex.everythingmod.sigil.SigilWeaponAbility;
 import net.hehex.everythingmod.spawnerblade.SpawnerBladeAbility;
@@ -34,6 +37,9 @@ public class EverythingMod implements ModInitializer {
 		SigilWeaponAbility.initialize();
 		MeleeItems.initialize();
 		MeleeSets.initialize();
+		RangedItems.initialize();
+		RangedSets.initialize();
+		RangedArrows.initialize();
 
 	}
 
