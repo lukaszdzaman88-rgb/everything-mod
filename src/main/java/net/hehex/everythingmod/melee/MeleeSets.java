@@ -2,15 +2,17 @@ package net.hehex.everythingmod.melee;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.hehex.everythingmod.EverythingMod;
+import net.hehex.everythingmod.reaper.ReaperSets;
+import net.hehex.everythingmod.reaper.ScytheItem;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.item.ItemStack;
 
 /**
  * Bonusy melee z zestawów zbroi (tylko serwer; atrybuty synchronizują się z klientem,
@@ -43,8 +45,8 @@ public final class MeleeSets {
 
     // ==========================================
 
-    private static final Identifier DAMAGE_ID = id("melee_set_damage");
-    private static final Identifier ATTACK_SPEED_ID = id("melee_set_attack_speed");
+    public static final Identifier DAMAGE_ID = id("melee_set_damage");
+    public static final Identifier ATTACK_SPEED_ID = id("melee_set_attack_speed");
     private static final Identifier FALL_ID = id("melee_set_fall_damage");
 
     private static Identifier id(String path) {
@@ -60,60 +62,70 @@ public final class MeleeSets {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 apply(player);
+                ReaperSets.apply(player);
                 // Na końcu: zaokrąglenie po wszystkich bonusach (zbroja, sigile, efekty).
                 MeleeRounding.apply(player);
             }
         });
     }
 
+    public static double damageBonus(LivingEntity entity) {
+        double bonus = 0.0D;
+
+        if (entity.getItemBySlot(EquipmentSlot.HEAD).is(MeleeItems.WARRIOR_HELMET)) {
+            bonus += HELMET_DAMAGE;
+        }
+        if (entity.getItemBySlot(EquipmentSlot.CHEST).is(MeleeItems.WARRIOR_CHESTPLATE)) {
+            bonus += CHESTPLATE_DAMAGE;
+        }
+        if (entity.getItemBySlot(EquipmentSlot.LEGS).is(MeleeItems.WARRIOR_LEGGINGS)) {
+            bonus += LEGGINGS_DAMAGE;
+        }
+
+        return bonus;
+    }
+
+    public static double attackSpeedBonus(LivingEntity entity) {
+        double bonus = 0.0D;
+
+        if (entity.getItemBySlot(EquipmentSlot.CHEST).is(MeleeItems.WARRIOR_CHESTPLATE)) {
+            bonus += CHESTPLATE_ATTACK_SPEED;
+        }
+        if (entity.getItemBySlot(EquipmentSlot.FEET).is(MeleeItems.WARRIOR_BOOTS)) {
+            bonus += BOOTS_ATTACK_SPEED;
+        }
+
+        return bonus;
+    }
+
+    private static boolean hasFullSet(LivingEntity entity) {
+        return entity.getItemBySlot(EquipmentSlot.HEAD).is(MeleeItems.WARRIOR_HELMET)
+                && entity.getItemBySlot(EquipmentSlot.CHEST).is(MeleeItems.WARRIOR_CHESTPLATE)
+                && entity.getItemBySlot(EquipmentSlot.LEGS).is(MeleeItems.WARRIOR_LEGGINGS)
+                && entity.getItemBySlot(EquipmentSlot.FEET).is(MeleeItems.WARRIOR_BOOTS);
+    }
+
     private static void apply(ServerPlayer player) {
 
-        double damage = 0.0D;
-        double attackSpeed = 0.0D;
-        int pieces = 0;
+        // Kosy to osobna klasa (Reaper) - bonusy melee ich nie dotyczą.
+        boolean scythe = ScytheItem.isScythe(player.getMainHandItem());
 
-        ItemStack head = player.getItemBySlot(EquipmentSlot.HEAD);
-        ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
-        ItemStack legs = player.getItemBySlot(EquipmentSlot.LEGS);
-        ItemStack feet = player.getItemBySlot(EquipmentSlot.FEET);
-
-        if (head.is(MeleeItems.WARRIOR_HELMET)) {
-            damage += HELMET_DAMAGE;
-            pieces++;
-        }
-
-        if (chest.is(MeleeItems.WARRIOR_CHESTPLATE)) {
-            damage += CHESTPLATE_DAMAGE;
-            attackSpeed += CHESTPLATE_ATTACK_SPEED;
-            pieces++;
-        }
-
-        if (legs.is(MeleeItems.WARRIOR_LEGGINGS)) {
-            damage += LEGGINGS_DAMAGE;
-            pieces++;
-        }
-
-        if (feet.is(MeleeItems.WARRIOR_BOOTS)) {
-            attackSpeed += BOOTS_ATTACK_SPEED;
-            pieces++;
-        }
-
-        boolean fullSet = pieces == 4;
-
-        setModifier(player, Attributes.ATTACK_DAMAGE, DAMAGE_ID, damage,
+        setModifier(player, Attributes.ATTACK_DAMAGE, DAMAGE_ID,
+                scythe ? 0.0D : damageBonus(player),
                 AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
 
-        setModifier(player, Attributes.ATTACK_SPEED, ATTACK_SPEED_ID, attackSpeed,
+        setModifier(player, Attributes.ATTACK_SPEED, ATTACK_SPEED_ID,
+                scythe ? 0.0D : attackSpeedBonus(player),
                 AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
 
         // Mnożnik obrażeń od upadku wynosi 1.0; modyfikator -0.30 daje 0.70.
         setModifier(player, Attributes.FALL_DAMAGE_MULTIPLIER, FALL_ID,
-                fullSet ? -SET_FALL_DAMAGE_REDUCTION : 0.0D,
+                hasFullSet(player) ? -SET_FALL_DAMAGE_REDUCTION : 0.0D,
                 AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
     }
 
     /** Ustawia modyfikator albo usuwa go, gdy wartość to 0 (nie dubluje przy zmianie). */
-    private static void setModifier(
+    public static void setModifier(
             ServerPlayer player,
             Holder<Attribute> attribute,
             Identifier modifierId,

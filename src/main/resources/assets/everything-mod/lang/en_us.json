@@ -1,4 +1,22 @@
 {
+  "attribute.name.everything-mod.soul_damage": "Soul Damage",
+  "attribute.name.everything-mod.soul_attack_speed": "Soul Attack Speed",
+  "tooltip.everything-mod.soul_harvest": "Soul Harvest: every %s hits, heal %s%% of damage dealt",
+  "message.everything-mod.soul_harvest": "Soul Harvest %s",
+
+  "item.everything-mod.iron_scythe": "Iron Scythe",
+  "item.everything-mod.reaper_helmet": "Reaper Hood",
+  "item.everything-mod.reaper_chestplate": "Reaper Chestplate",
+  "item.everything-mod.reaper_leggings": "Reaper Leggings",
+  "item.everything-mod.reaper_boots": "Reaper Boots",
+  "tooltip.reaper_helmet.1": "+2% Soul Damage",
+  "tooltip.reaper_chestplate.1": "+6% Soul Damage",
+  "tooltip.reaper_chestplate.2": "+6% Soul Attack Speed",
+  "tooltip.reaper_leggings.1": "+4% Soul Damage",
+  "tooltip.reaper_boots.1": "+2% Soul Attack Speed",
+  "tooltip.reaper_set.title": "Reaper Set (4 pieces):",
+  "tooltip.reaper_set.bonus": "+2 max health, Soul Harvest heals 2.5% more",
+
   "attribute.name.everything-mod.ranged_damage": "Ranged Damage",
   "attribute.name.everything-mod.ranged_attack_speed": "Ranged Attack Speed",
   "tooltip.everything-mod.ranged_stages": "Draw stages: %s",

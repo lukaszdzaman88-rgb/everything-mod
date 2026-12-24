@@ -3,6 +3,10 @@ package net.hehex.everythingmod.client;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.hehex.everythingmod.melee.MeleeRounding;
+import net.hehex.everythingmod.melee.MeleeSets;
+import net.hehex.everythingmod.reaper.ReaperSets;
+import net.hehex.everythingmod.reaper.ScytheItem;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
@@ -70,6 +74,17 @@ public class MeleeTooltipsClient implements ClientModInitializer {
                 lines.set(i, replacement);
             }
         }
+
+        // Kosa: opis gimmicku (procent zależy od tego, czy masz komplet Reaper).
+        if (stack.getItem() instanceof ScytheItem scythe) {
+            lines.add(
+                    Component.translatable(
+                            "tooltip.everything-mod.soul_harvest",
+                            scythe.hitsPerHeal(),
+                            FORMAT.format(ReaperSets.healFraction(player) * 100.0D)
+                    ).withStyle(ChatFormatting.DARK_AQUA)
+            );
+        }
     }
 
     /** Zwraca nową linię albo null, jeśli to nie jest linia z obrażeniami / szybkością ataku. */
@@ -102,10 +117,12 @@ public class MeleeTooltipsClient implements ClientModInitializer {
             return null;
         }
 
-        if (!(args[1] instanceof Component nameComponent)
-                || !(nameComponent.getContents() instanceof TranslatableContents nameContents)) {
+        if (!(args[1] instanceof Component originalName)
+                || !(originalName.getContents() instanceof TranslatableContents nameContents)) {
             return null;
         }
+
+        Component nameComponent = originalName;
 
         boolean damage = nameContents.getKey().equals(DAMAGE_NAME_KEY);
         boolean speed = nameContents.getKey().equals(SPEED_NAME_KEY);
@@ -122,11 +139,23 @@ public class MeleeTooltipsClient implements ClientModInitializer {
             return null;
         }
 
+        // Kosy liczą bonusy Reapera, reszta broni - Melee.
+        boolean scythe = ScytheItem.isScythe(stack);
+
+        double classBonus;
+
+        if (damage) {
+            classBonus = scythe ? ReaperSets.damageBonus(player) : MeleeSets.damageBonus(player);
+        } else {
+            classBonus = scythe ? ReaperSets.attackSpeedBonus(player) : MeleeSets.attackSpeedBonus(player);
+        }
+
         double value = withPlayerBonuses(
                 player,
                 damage ? Attributes.ATTACK_DAMAGE : Attributes.ATTACK_SPEED,
                 damage ? Item.BASE_ATTACK_DAMAGE_ID : Item.BASE_ATTACK_SPEED_ID,
-                shown
+                shown,
+                classBonus
         );
 
         // Ta sama kolejność co na serwerze: Sharpness, potem zaokrąglenie.
@@ -136,9 +165,15 @@ public class MeleeTooltipsClient implements ClientModInitializer {
             value = MeleeRounding.roundAttackSpeed(value);
         }
 
-        // Bez zmian - zostawiamy linię z vanilla.
-        if (Math.abs(value - shown) < 0.005D) {
+        // Bez zmian - zostawiamy linię z vanilla (kosy i tak dostają nazwę "Soul ...").
+        if (!scythe && Math.abs(value - shown) < 0.005D) {
             return null;
+        }
+
+        if (scythe) {
+            nameComponent = Component.translatable(damage
+                    ? "attribute.name.everything-mod.soul_damage"
+                    : "attribute.name.everything-mod.soul_attack_speed");
         }
 
         MutableComponent rebuilt = Component.translatable(
@@ -165,22 +200,29 @@ public class MeleeTooltipsClient implements ClientModInitializer {
             Player player,
             Holder<Attribute> attribute,
             Identifier weaponBaseId,
-            double shown
+            double shown,
+            double classBonus
     ) {
         AttributeInstance instance = player.getAttribute(attribute);
 
         if (instance == null) {
-            return shown;
+            return shown * (1.0D + classBonus);
         }
 
         double flat = 0.0D;
-        double sumBase = 0.0D;
+        // Bonus zestawu liczymy dla broni z tooltipa, nie dla tej w ręce.
+        double sumBase = classBonus;
         double product = 1.0D;
 
         for (AttributeModifier modifier : instance.getModifiers()) {
-            // Korekty zaokrąglające dotyczą broni w ręce - tooltip zaokrągla sam.
+            // Korekty zaokrąglające i bonusy zestawów dotyczą broni w ręce -
+            // tooltip liczy je sam dla oglądanej broni.
             if (modifier.id().equals(MeleeRounding.DAMAGE_ROUNDING_ID)
-                    || modifier.id().equals(MeleeRounding.SPEED_ROUNDING_ID)) {
+                    || modifier.id().equals(MeleeRounding.SPEED_ROUNDING_ID)
+                    || modifier.id().equals(MeleeSets.DAMAGE_ID)
+                    || modifier.id().equals(MeleeSets.ATTACK_SPEED_ID)
+                    || modifier.id().equals(ReaperSets.DAMAGE_ID)
+                    || modifier.id().equals(ReaperSets.ATTACK_SPEED_ID)) {
                 continue;
             }
 
