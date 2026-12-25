@@ -9,6 +9,7 @@ import net.hehex.everythingmod.melee.MeleeSets;
 import net.hehex.everythingmod.ranged.RangedWeapons;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,6 +19,7 @@ import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -218,16 +220,19 @@ public final class RuneCombat {
 
         double damage = 0.0D;
 
+        // W 26.2 EntityType nie ma is(tag) - pytamy o tagi jego wpis w rejestrze.
+        Holder<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(target.getType());
+
         for (Object2IntMap.Entry<Holder<Enchantment>> entry : enchantments.entrySet()) {
             Holder<Enchantment> enchantment = entry.getKey();
 
             boolean applies =
                     enchantment.is(Enchantments.SMITE)
-                            && target.getType().is(EntityTypeTags.SENSITIVE_TO_SMITE)
+                            && type.is(EntityTypeTags.SENSITIVE_TO_SMITE)
                     || enchantment.is(Enchantments.BANE_OF_ARTHROPODS)
-                            && target.getType().is(EntityTypeTags.SENSITIVE_TO_BANE_OF_ARTHROPODS)
+                            && type.is(EntityTypeTags.SENSITIVE_TO_BANE_OF_ARTHROPODS)
                     || enchantment.is(Enchantments.IMPALING)
-                            && target.getType().is(EntityTypeTags.SENSITIVE_TO_IMPALING);
+                            && type.is(EntityTypeTags.SENSITIVE_TO_IMPALING);
 
             if (applies) {
                 damage += 2.5D * entry.getIntValue();
