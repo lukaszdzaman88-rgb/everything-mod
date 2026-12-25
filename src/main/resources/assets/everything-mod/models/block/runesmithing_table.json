@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "everything-mod:block/runesmithing_table_top",
+    "side": "everything-mod:block/runesmithing_table_side",
+    "bottom": "everything-mod:block/runesmithing_table_bottom"
+  }
+}

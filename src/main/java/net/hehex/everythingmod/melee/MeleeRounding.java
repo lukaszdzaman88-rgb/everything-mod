@@ -2,6 +2,7 @@ package net.hehex.everythingmod.melee;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.hehex.everythingmod.EverythingMod;
+import net.hehex.everythingmod.rune.RunePower;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
@@ -79,9 +80,12 @@ public final class MeleeRounding {
 
         double sharpness = sharpnessBonus(player.getMainHandItem());
 
+        // Power Rune 5+ wzmacnia Sharpness; tę nadwyżkę dokładamy przez korektę.
+        double boosted = sharpness * (1.0D + RunePower.enchantBoost(player.getMainHandItem()));
+
         // Obrażenia: zaokrąglamy sumę (atrybut + Sharpness), a korygujemy sam atrybut.
         correct(player, Attributes.ATTACK_DAMAGE, DAMAGE_ROUNDING_ID,
-                value -> roundDamage(value + sharpness) - sharpness);
+                value -> roundDamage(value + boosted) - sharpness);
 
         correct(player, Attributes.ATTACK_SPEED, SPEED_ROUNDING_ID,
                 MeleeRounding::roundAttackSpeed);

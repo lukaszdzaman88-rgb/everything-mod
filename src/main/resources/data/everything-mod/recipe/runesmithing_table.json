@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "P": "#minecraft:planks"
+  },
+  "pattern": [
+    "AA",
+    "PP",
+    "PP"
+  ],
+  "result": {
+    "id": "everything-mod:runesmithing_table",
+    "count": 1
+  }
+}

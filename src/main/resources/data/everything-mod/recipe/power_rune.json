@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": "minecraft:smooth_stone",
+    "D": "minecraft:diamond",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    " R ",
+    "SDS",
+    " R "
+  ],
+  "result": {
+    "id": "everything-mod:power_rune",
+    "count": 1
+  }
+}

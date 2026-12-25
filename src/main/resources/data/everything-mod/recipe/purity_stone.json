@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "Q": "minecraft:quartz",
+    "A": "minecraft:amethyst_shard"
+  },
+  "pattern": [
+    " Q ",
+    "QAQ",
+    " Q "
+  ],
+  "result": {
+    "id": "everything-mod:purity_stone",
+    "count": 1
+  }
+}

@@ -6,6 +6,8 @@ import net.hehex.everythingmod.melee.MeleeRounding;
 import net.hehex.everythingmod.melee.MeleeSets;
 import net.hehex.everythingmod.reaper.ReaperSets;
 import net.hehex.everythingmod.reaper.ScytheItem;
+import net.hehex.everythingmod.rune.RuneCombat;
+import net.hehex.everythingmod.rune.RunePower;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
@@ -150,6 +152,11 @@ public class MeleeTooltipsClient implements ClientModInitializer {
             classBonus = scythe ? ReaperSets.attackSpeedBonus(player) : MeleeSets.attackSpeedBonus(player);
         }
 
+        // Power Rune na oglądanej broni (+2% obrażeń za poziom).
+        if (damage) {
+            classBonus += RunePower.damageBonus(stack);
+        }
+
         double value = withPlayerBonuses(
                 player,
                 damage ? Attributes.ATTACK_DAMAGE : Attributes.ATTACK_SPEED,
@@ -160,7 +167,8 @@ public class MeleeTooltipsClient implements ClientModInitializer {
 
         // Ta sama kolejność co na serwerze: Sharpness, potem zaokrąglenie.
         if (damage) {
-            value = MeleeRounding.roundDamage(value + MeleeRounding.sharpnessBonus(stack));
+            value = MeleeRounding.roundDamage(value + MeleeRounding.sharpnessBonus(stack)
+                    * (1.0D + RunePower.enchantBoost(stack)));
         } else {
             value = MeleeRounding.roundAttackSpeed(value);
         }
@@ -222,7 +230,8 @@ public class MeleeTooltipsClient implements ClientModInitializer {
                     || modifier.id().equals(MeleeSets.DAMAGE_ID)
                     || modifier.id().equals(MeleeSets.ATTACK_SPEED_ID)
                     || modifier.id().equals(ReaperSets.DAMAGE_ID)
-                    || modifier.id().equals(ReaperSets.ATTACK_SPEED_ID)) {
+                    || modifier.id().equals(ReaperSets.ATTACK_SPEED_ID)
+                    || modifier.id().equals(RuneCombat.DAMAGE_ID)) {
                 continue;
             }
 

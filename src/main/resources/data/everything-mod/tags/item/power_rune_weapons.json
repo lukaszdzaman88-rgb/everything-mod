@@ -1,0 +1,19 @@
+{
+  "values": [
+    "#minecraft:swords",
+    "#minecraft:axes",
+    {
+      "id": "#minecraft:spears",
+      "required": false
+    },
+    "minecraft:mace",
+    "minecraft:trident",
+    "minecraft:bow",
+    "minecraft:crossbow",
+    "everything-mod:iron_scythe",
+    "everything-mod:spawner_blade",
+    "everything-mod:demonic_blade",
+    "everything-mod:corrupted_devil",
+    "everything-mod:missing_texture"
+  ]
+}

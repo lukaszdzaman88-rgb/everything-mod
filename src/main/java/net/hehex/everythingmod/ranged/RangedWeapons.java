@@ -2,6 +2,7 @@ package net.hehex.everythingmod.ranged;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.hehex.everythingmod.melee.MeleeRounding;
+import net.hehex.everythingmod.rune.RunePower;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceKey;
@@ -73,7 +74,11 @@ public final class RangedWeapons {
 
         double bonus = wielder == null ? 0.0D : RangedSets.damageBonus(wielder);
 
-        return MeleeRounding.roundDamage(base * powerMultiplier(weapon) * (1.0D + bonus));
+        // Power Rune: +2% obrażeń za poziom, od 5. poziomu silniejszy enchant Power.
+        bonus += RunePower.damageBonus(weapon);
+        double power = 1.0D + (powerMultiplier(weapon) - 1.0D) * (1.0D + RunePower.enchantBoost(weapon));
+
+        return MeleeRounding.roundDamage(base * power * (1.0D + bonus));
     }
 
     /** Strzały na sekundę (pełne naładowanie), z bonusami, zaokrąglone do 0.1. */

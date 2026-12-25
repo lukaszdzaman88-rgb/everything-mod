@@ -14,6 +14,8 @@ import net.hehex.everythingmod.ranged.RangedItems;
 import net.hehex.everythingmod.ranged.RangedSets;
 import net.hehex.everythingmod.reaper.ReaperCombat;
 import net.hehex.everythingmod.reaper.ReaperItems;
+import net.hehex.everythingmod.rune.RuneCombat;
+import net.hehex.everythingmod.rune.RuneContent;
 import net.hehex.everythingmod.sigil.SigilItems;
 import net.hehex.everythingmod.sigil.SigilWeaponAbility;
 import net.hehex.everythingmod.spawnerblade.SpawnerBladeAbility;
@@ -44,6 +46,8 @@ public class EverythingMod implements ModInitializer {
 		RangedArrows.initialize();
 		ReaperItems.initialize();
 		ReaperCombat.initialize();
+		RuneContent.initialize();
+		RuneCombat.initialize();
 
 	}
 

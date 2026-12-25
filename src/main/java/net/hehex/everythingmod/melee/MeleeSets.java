@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.hehex.everythingmod.EverythingMod;
 import net.hehex.everythingmod.reaper.ReaperSets;
 import net.hehex.everythingmod.reaper.ScytheItem;
+import net.hehex.everythingmod.rune.RuneCombat;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -63,6 +64,7 @@ public final class MeleeSets {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 apply(player);
                 ReaperSets.apply(player);
+                RuneCombat.apply(player);
                 // Na końcu: zaokrąglenie po wszystkich bonusach (zbroja, sigile, efekty).
                 MeleeRounding.apply(player);
             }

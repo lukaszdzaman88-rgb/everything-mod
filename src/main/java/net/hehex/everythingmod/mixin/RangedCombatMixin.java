@@ -3,6 +3,7 @@ package net.hehex.everythingmod.mixin;
 import net.hehex.everythingmod.ranged.RangedArrows;
 import net.hehex.everythingmod.ranged.RangedSets;
 import net.hehex.everythingmod.ranged.RangedWeapons;
+import net.hehex.everythingmod.rune.RuneCombat;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -34,7 +35,12 @@ public abstract class RangedCombatMixin {
     ) {
         Float fixed = RangedArrows.damageOf(source.getDirectEntity());
 
-        return fixed != null ? fixed : amount;
+        if (fixed != null) {
+            return fixed;
+        }
+
+        // Power Rune: wzmocnione Smite / Bane / Impaling i rzucony trójząb.
+        return RuneCombat.modifyDamage((LivingEntity) (Object) this, source, amount);
     }
 
     /** Ranged attack speed: łuk / kusza ładują się szybciej (serwer i klient). */

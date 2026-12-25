@@ -26,7 +26,8 @@
 			"net.hehex.everythingmod.client.GrindstoneClient",
 			"net.hehex.everythingmod.client.DefusionTableClient",
 			"net.hehex.everythingmod.client.MeleeTooltipsClient",
-			"net.hehex.everythingmod.client.RangedTooltipsClient"
+			"net.hehex.everythingmod.client.RangedTooltipsClient",
+			"net.hehex.everythingmod.client.RuneClient"
 		],
 		"fabric-datagen": [
 			"net.hehex.everythingmod.EverythingModDataGenerator"
