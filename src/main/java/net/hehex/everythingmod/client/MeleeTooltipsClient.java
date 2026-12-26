@@ -8,6 +8,7 @@ import net.hehex.everythingmod.reaper.ReaperSets;
 import net.hehex.everythingmod.reaper.ScytheItem;
 import net.hehex.everythingmod.rune.RuneCombat;
 import net.hehex.everythingmod.rune.RunePower;
+import net.hehex.everythingmod.rune.RuneStats;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
@@ -155,6 +156,8 @@ public class MeleeTooltipsClient implements ClientModInitializer {
         // Power Rune na oglądanej broni (+2% obrażeń za poziom).
         if (damage) {
             classBonus += RunePower.damageBonus(stack);
+        } else {
+            classBonus += RuneStats.swiftAttackSpeed(stack); // Swiftness Rune
         }
 
         double value = withPlayerBonuses(
@@ -231,7 +234,8 @@ public class MeleeTooltipsClient implements ClientModInitializer {
                     || modifier.id().equals(MeleeSets.ATTACK_SPEED_ID)
                     || modifier.id().equals(ReaperSets.DAMAGE_ID)
                     || modifier.id().equals(ReaperSets.ATTACK_SPEED_ID)
-                    || modifier.id().equals(RuneCombat.DAMAGE_ID)) {
+                    || modifier.id().equals(RuneCombat.DAMAGE_ID)
+                    || modifier.id().equals(RuneCombat.SPEED_ID)) {
                 continue;
             }
 

@@ -29,7 +29,6 @@ public class RunesmithingScreen extends AbstractContainerScreen<RunesmithingMenu
     private static final int SLOT_FILL = 0xFF8B8B8B;
 
     private static final int SOCKET_EMPTY = 0xFF6B6B6B;
-    private static final int SOCKET_POWER = 0xFFB0302A;
     private static final int TEXT_LIGHT = 0xFFFFFFFF;
     private static final int TEXT_DARK = 0xFF404040;
     private static final int TEXT_BAD = 0xFFA02020;
@@ -104,7 +103,9 @@ public class RunesmithingScreen extends AbstractContainerScreen<RunesmithingMenu
             int sx = start + i * 30;
             boolean filled = i < runes.size();
 
-            bevel(graphics, sx, y + 52, 28, 14, filled ? SOCKET_POWER : SOCKET_EMPTY, SLOT_DARK, SLOT_LIGHT);
+            int color = filled ? socketColor(RuneType.byId(runes.get(i).id())) : SOCKET_EMPTY;
+
+            bevel(graphics, sx, y + 52, 28, 14, color, SLOT_DARK, SLOT_LIGHT);
 
             if (filled) {
                 RuneEntry entry = runes.get(i);
@@ -114,6 +115,21 @@ public class RunesmithingScreen extends AbstractContainerScreen<RunesmithingMenu
                 graphics.text(this.font, name + " " + entry.level(), sx + 6, y + 55, TEXT_LIGHT, false);
             }
         }
+    }
+
+    private static int socketColor(RuneType type) {
+        if (type == null) {
+            return SOCKET_EMPTY;
+        }
+
+        return switch (type) {
+            case POWER -> 0xFFB0302A;
+            case SWIFTNESS -> 0xFF2A8FB0;
+            case VELOCITY -> 0xFF3E8A36;
+            case EXCAVATION -> 0xFF8A6A2A;
+            case LUMBER -> 0xFF6E4A24;
+            case HARVEST -> 0xFFB09A20;
+        };
     }
 
     private static void bevel(

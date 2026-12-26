@@ -16,6 +16,7 @@ import net.hehex.everythingmod.reaper.ReaperCombat;
 import net.hehex.everythingmod.reaper.ReaperItems;
 import net.hehex.everythingmod.rune.RuneCombat;
 import net.hehex.everythingmod.rune.RuneContent;
+import net.hehex.everythingmod.rune.RuneTools;
 import net.hehex.everythingmod.sigil.SigilItems;
 import net.hehex.everythingmod.sigil.SigilWeaponAbility;
 import net.hehex.everythingmod.spawnerblade.SpawnerBladeAbility;
@@ -48,6 +49,7 @@ public class EverythingMod implements ModInitializer {
 		ReaperCombat.initialize();
 		RuneContent.initialize();
 		RuneCombat.initialize();
+		RuneTools.initialize();
 
 	}
 

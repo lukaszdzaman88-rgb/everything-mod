@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.hehex.everythingmod.rune.RuneContent;
 import net.hehex.everythingmod.rune.RuneEntry;
 import net.hehex.everythingmod.rune.RunePower;
+import net.hehex.everythingmod.rune.RuneStats;
 import net.hehex.everythingmod.rune.RuneType;
 import net.hehex.everythingmod.rune.Runes;
 import net.minecraft.ChatFormatting;
@@ -28,9 +29,12 @@ public class RuneClient implements ClientModInitializer {
 
     private static void addLines(ItemStack stack, List<Component> lines) {
 
-        if (stack.is(RuneContent.POWER_RUNE)) {
+        // Sam przedmiot-runa: opis, na co pasuje i co daje.
+        RuneType runeItem = RuneType.ofItem(stack);
+
+        if (runeItem != null) {
             for (int line = 1; line <= 4; line++) {
-                lines.add(Component.translatable("tooltip.everything-mod.power_rune." + line)
+                lines.add(Component.translatable("tooltip.everything-mod." + runeItem.id + "_rune." + line)
                         .withStyle(ChatFormatting.GRAY));
             }
             return;
@@ -75,9 +79,7 @@ public class RuneClient implements ClientModInitializer {
 
             lines.add(Component.literal("   ").append(progress).withStyle(ChatFormatting.GRAY));
 
-            if (type == RuneType.POWER && entry.level() > 0) {
-                addPowerBonuses(stack, lines);
-            }
+            addBonuses(stack, type, lines);
         }
 
         for (int i = runes.size(); i < Runes.SOCKETS; i++) {
@@ -86,24 +88,56 @@ public class RuneClient implements ClientModInitializer {
         }
     }
 
-    private static void addPowerBonuses(ItemStack stack, List<Component> lines) {
-        lines.add(Component.literal("   ").append(Component.translatable(
-                "tooltip.everything-mod.power_damage",
-                Math.round(RunePower.damageBonus(stack) * 100.0D)
-        )).withStyle(ChatFormatting.BLUE));
-
-        if (RunePower.enchantBoost(stack) > 0.0D) {
-            lines.add(Component.literal("   ").append(Component.translatable(
-                    "tooltip.everything-mod.power_enchants",
-                    Math.round(RunePower.enchantBoost(stack) * 100.0D)
-            )).withStyle(ChatFormatting.BLUE));
+    private static void addBonuses(ItemStack stack, RuneType type, List<Component> lines) {
+        switch (type) {
+            case POWER -> {
+                percent(lines, "power_damage", RunePower.damageBonus(stack));
+                percent(lines, "power_enchants", RunePower.enchantBoost(stack));
+                percent(lines, "power_knockback", RunePower.knockbackBonus(stack));
+            }
+            case SWIFTNESS -> {
+                percent(lines, "swift_attack_speed", RuneStats.swiftAttackSpeed(stack));
+                percent(lines, "swift_movement", RuneStats.swiftMovement(stack));
+                flag(lines, "swift_kill", RuneStats.swiftKillBoost(stack));
+            }
+            case VELOCITY -> {
+                percent(lines, "velocity_draw", RuneStats.drawSpeed(stack));
+                percent(lines, "velocity_arrow", RuneStats.arrowSpeed(stack));
+                percent(lines, "velocity_keep", RuneStats.keepArrowChance(stack));
+            }
+            case EXCAVATION -> {
+                percent(lines, "mining_speed", RuneStats.miningSpeed(stack));
+                percent(lines, "double_ore", RuneStats.doubleOreChance(stack));
+                flag(lines, "area_mining", RuneStats.areaMining(stack));
+            }
+            case LUMBER -> {
+                percent(lines, "mining_speed", RuneStats.miningSpeed(stack));
+                percent(lines, "save_durability", RuneStats.saveDurabilityChance(stack));
+                flag(lines, "tree_felling", RuneStats.treeFelling(stack));
+            }
+            case HARVEST -> {
+                flag(lines, "replant", true);
+                percent(lines, "extra_crops", RuneStats.extraCropChance(stack));
+                flag(lines, "area_harvest", RuneStats.areaHarvest(stack));
+                flag(lines, "fast_regrowth", RuneStats.fastRegrowth(stack));
+            }
         }
+    }
 
-        if (RunePower.knockbackBonus(stack) > 0.0D) {
-            lines.add(Component.literal("   ").append(Component.translatable(
-                    "tooltip.everything-mod.power_knockback",
-                    Math.round(RunePower.knockbackBonus(stack) * 100.0D)
-            )).withStyle(ChatFormatting.BLUE));
+    /** Linia "+X% ..." - tylko gdy bonus jest większy od zera. */
+    private static void percent(List<Component> lines, String key, double fraction) {
+        if (fraction > 0.0D) {
+            lines.add(Component.literal("   ")
+                    .append(Component.translatable("tooltip.everything-mod." + key, Math.round(fraction * 100.0D)))
+                    .withStyle(ChatFormatting.BLUE));
+        }
+    }
+
+    private static void flag(List<Component> lines, String key, boolean active) {
+        if (active) {
+            lines.add(Component.literal("   ")
+                    .append(Component.translatable("tooltip.everything-mod." + key))
+                    .withStyle(ChatFormatting.BLUE));
         }
     }
 }

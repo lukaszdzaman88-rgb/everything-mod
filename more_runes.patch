@@ -1,0 +1,1413 @@
+diff --git a/src/main/java/net/hehex/everythingmod/EverythingMod.java b/src/main/java/net/hehex/everythingmod/EverythingMod.java
+index 543197b..e64e714 100644
+--- a/src/main/java/net/hehex/everythingmod/EverythingMod.java
++++ b/src/main/java/net/hehex/everythingmod/EverythingMod.java
+@@ -16,6 +16,7 @@ import net.hehex.everythingmod.reaper.ReaperCombat;
+ import net.hehex.everythingmod.reaper.ReaperItems;
+ import net.hehex.everythingmod.rune.RuneCombat;
+ import net.hehex.everythingmod.rune.RuneContent;
++import net.hehex.everythingmod.rune.RuneTools;
+ import net.hehex.everythingmod.sigil.SigilItems;
+ import net.hehex.everythingmod.sigil.SigilWeaponAbility;
+ import net.hehex.everythingmod.spawnerblade.SpawnerBladeAbility;
+@@ -48,6 +49,7 @@ public class EverythingMod implements ModInitializer {
+ 		ReaperCombat.initialize();
+ 		RuneContent.initialize();
+ 		RuneCombat.initialize();
++		RuneTools.initialize();
+ 
+ 	}
+ 
+diff --git a/src/main/java/net/hehex/everythingmod/client/MeleeTooltipsClient.java b/src/main/java/net/hehex/everythingmod/client/MeleeTooltipsClient.java
+index fbe9395..859c1ad 100644
+--- a/src/main/java/net/hehex/everythingmod/client/MeleeTooltipsClient.java
++++ b/src/main/java/net/hehex/everythingmod/client/MeleeTooltipsClient.java
+@@ -8,6 +8,7 @@ import net.hehex.everythingmod.reaper.ReaperSets;
+ import net.hehex.everythingmod.reaper.ScytheItem;
+ import net.hehex.everythingmod.rune.RuneCombat;
+ import net.hehex.everythingmod.rune.RunePower;
++import net.hehex.everythingmod.rune.RuneStats;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.core.Holder;
+@@ -155,6 +156,8 @@ public class MeleeTooltipsClient implements ClientModInitializer {
+         // Power Rune na oglądanej broni (+2% obrażeń za poziom).
+         if (damage) {
+             classBonus += RunePower.damageBonus(stack);
++        } else {
++            classBonus += RuneStats.swiftAttackSpeed(stack); // Swiftness Rune
+         }
+ 
+         double value = withPlayerBonuses(
+@@ -231,7 +234,8 @@ public class MeleeTooltipsClient implements ClientModInitializer {
+                     || modifier.id().equals(MeleeSets.ATTACK_SPEED_ID)
+                     || modifier.id().equals(ReaperSets.DAMAGE_ID)
+                     || modifier.id().equals(ReaperSets.ATTACK_SPEED_ID)
+-                    || modifier.id().equals(RuneCombat.DAMAGE_ID)) {
++                    || modifier.id().equals(RuneCombat.DAMAGE_ID)
++                    || modifier.id().equals(RuneCombat.SPEED_ID)) {
+                 continue;
+             }
+ 
+diff --git a/src/main/java/net/hehex/everythingmod/client/RuneClient.java b/src/main/java/net/hehex/everythingmod/client/RuneClient.java
+index 19078de..373ad5d 100644
+--- a/src/main/java/net/hehex/everythingmod/client/RuneClient.java
++++ b/src/main/java/net/hehex/everythingmod/client/RuneClient.java
+@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+ import net.hehex.everythingmod.rune.RuneContent;
+ import net.hehex.everythingmod.rune.RuneEntry;
+ import net.hehex.everythingmod.rune.RunePower;
++import net.hehex.everythingmod.rune.RuneStats;
+ import net.hehex.everythingmod.rune.RuneType;
+ import net.hehex.everythingmod.rune.Runes;
+ import net.minecraft.ChatFormatting;
+@@ -28,9 +29,12 @@ public class RuneClient implements ClientModInitializer {
+ 
+     private static void addLines(ItemStack stack, List<Component> lines) {
+ 
+-        if (stack.is(RuneContent.POWER_RUNE)) {
++        // Sam przedmiot-runa: opis, na co pasuje i co daje.
++        RuneType runeItem = RuneType.ofItem(stack);
++
++        if (runeItem != null) {
+             for (int line = 1; line <= 4; line++) {
+-                lines.add(Component.translatable("tooltip.everything-mod.power_rune." + line)
++                lines.add(Component.translatable("tooltip.everything-mod." + runeItem.id + "_rune." + line)
+                         .withStyle(ChatFormatting.GRAY));
+             }
+             return;
+@@ -75,9 +79,7 @@ public class RuneClient implements ClientModInitializer {
+ 
+             lines.add(Component.literal("   ").append(progress).withStyle(ChatFormatting.GRAY));
+ 
+-            if (type == RuneType.POWER && entry.level() > 0) {
+-                addPowerBonuses(stack, lines);
+-            }
++            addBonuses(stack, type, lines);
+         }
+ 
+         for (int i = runes.size(); i < Runes.SOCKETS; i++) {
+@@ -86,24 +88,56 @@ public class RuneClient implements ClientModInitializer {
+         }
+     }
+ 
+-    private static void addPowerBonuses(ItemStack stack, List<Component> lines) {
+-        lines.add(Component.literal("   ").append(Component.translatable(
+-                "tooltip.everything-mod.power_damage",
+-                Math.round(RunePower.damageBonus(stack) * 100.0D)
+-        )).withStyle(ChatFormatting.BLUE));
+-
+-        if (RunePower.enchantBoost(stack) > 0.0D) {
+-            lines.add(Component.literal("   ").append(Component.translatable(
+-                    "tooltip.everything-mod.power_enchants",
+-                    Math.round(RunePower.enchantBoost(stack) * 100.0D)
+-            )).withStyle(ChatFormatting.BLUE));
++    private static void addBonuses(ItemStack stack, RuneType type, List<Component> lines) {
++        switch (type) {
++            case POWER -> {
++                percent(lines, "power_damage", RunePower.damageBonus(stack));
++                percent(lines, "power_enchants", RunePower.enchantBoost(stack));
++                percent(lines, "power_knockback", RunePower.knockbackBonus(stack));
++            }
++            case SWIFTNESS -> {
++                percent(lines, "swift_attack_speed", RuneStats.swiftAttackSpeed(stack));
++                percent(lines, "swift_movement", RuneStats.swiftMovement(stack));
++                flag(lines, "swift_kill", RuneStats.swiftKillBoost(stack));
++            }
++            case VELOCITY -> {
++                percent(lines, "velocity_draw", RuneStats.drawSpeed(stack));
++                percent(lines, "velocity_arrow", RuneStats.arrowSpeed(stack));
++                percent(lines, "velocity_keep", RuneStats.keepArrowChance(stack));
++            }
++            case EXCAVATION -> {
++                percent(lines, "mining_speed", RuneStats.miningSpeed(stack));
++                percent(lines, "double_ore", RuneStats.doubleOreChance(stack));
++                flag(lines, "area_mining", RuneStats.areaMining(stack));
++            }
++            case LUMBER -> {
++                percent(lines, "mining_speed", RuneStats.miningSpeed(stack));
++                percent(lines, "save_durability", RuneStats.saveDurabilityChance(stack));
++                flag(lines, "tree_felling", RuneStats.treeFelling(stack));
++            }
++            case HARVEST -> {
++                flag(lines, "replant", true);
++                percent(lines, "extra_crops", RuneStats.extraCropChance(stack));
++                flag(lines, "area_harvest", RuneStats.areaHarvest(stack));
++                flag(lines, "fast_regrowth", RuneStats.fastRegrowth(stack));
++            }
++        }
++    }
++
++    /** Linia "+X% ..." - tylko gdy bonus jest większy od zera. */
++    private static void percent(List<Component> lines, String key, double fraction) {
++        if (fraction > 0.0D) {
++            lines.add(Component.literal("   ")
++                    .append(Component.translatable("tooltip.everything-mod." + key, Math.round(fraction * 100.0D)))
++                    .withStyle(ChatFormatting.BLUE));
+         }
++    }
+ 
+-        if (RunePower.knockbackBonus(stack) > 0.0D) {
+-            lines.add(Component.literal("   ").append(Component.translatable(
+-                    "tooltip.everything-mod.power_knockback",
+-                    Math.round(RunePower.knockbackBonus(stack) * 100.0D)
+-            )).withStyle(ChatFormatting.BLUE));
++    private static void flag(List<Component> lines, String key, boolean active) {
++        if (active) {
++            lines.add(Component.literal("   ")
++                    .append(Component.translatable("tooltip.everything-mod." + key))
++                    .withStyle(ChatFormatting.BLUE));
+         }
+     }
+ }
+diff --git a/src/main/java/net/hehex/everythingmod/client/RunesmithingScreen.java b/src/main/java/net/hehex/everythingmod/client/RunesmithingScreen.java
+index 957bba9..4957866 100644
+--- a/src/main/java/net/hehex/everythingmod/client/RunesmithingScreen.java
++++ b/src/main/java/net/hehex/everythingmod/client/RunesmithingScreen.java
+@@ -29,7 +29,6 @@ public class RunesmithingScreen extends AbstractContainerScreen<RunesmithingMenu
+     private static final int SLOT_FILL = 0xFF8B8B8B;
+ 
+     private static final int SOCKET_EMPTY = 0xFF6B6B6B;
+-    private static final int SOCKET_POWER = 0xFFB0302A;
+     private static final int TEXT_LIGHT = 0xFFFFFFFF;
+     private static final int TEXT_DARK = 0xFF404040;
+     private static final int TEXT_BAD = 0xFFA02020;
+@@ -104,7 +103,9 @@ public class RunesmithingScreen extends AbstractContainerScreen<RunesmithingMenu
+             int sx = start + i * 30;
+             boolean filled = i < runes.size();
+ 
+-            bevel(graphics, sx, y + 52, 28, 14, filled ? SOCKET_POWER : SOCKET_EMPTY, SLOT_DARK, SLOT_LIGHT);
++            int color = filled ? socketColor(RuneType.byId(runes.get(i).id())) : SOCKET_EMPTY;
++
++            bevel(graphics, sx, y + 52, 28, 14, color, SLOT_DARK, SLOT_LIGHT);
+ 
+             if (filled) {
+                 RuneEntry entry = runes.get(i);
+@@ -116,6 +117,21 @@ public class RunesmithingScreen extends AbstractContainerScreen<RunesmithingMenu
+         }
+     }
+ 
++    private static int socketColor(RuneType type) {
++        if (type == null) {
++            return SOCKET_EMPTY;
++        }
++
++        return switch (type) {
++            case POWER -> 0xFFB0302A;
++            case SWIFTNESS -> 0xFF2A8FB0;
++            case VELOCITY -> 0xFF3E8A36;
++            case EXCAVATION -> 0xFF8A6A2A;
++            case LUMBER -> 0xFF6E4A24;
++            case HARVEST -> 0xFFB09A20;
++        };
++    }
++
+     private static void bevel(
+             GuiGraphicsExtractor graphics,
+             int x,
+diff --git a/src/main/java/net/hehex/everythingmod/mixin/RangedCombatMixin.java b/src/main/java/net/hehex/everythingmod/mixin/RangedCombatMixin.java
+index 1bb309c..5ca42da 100644
+--- a/src/main/java/net/hehex/everythingmod/mixin/RangedCombatMixin.java
++++ b/src/main/java/net/hehex/everythingmod/mixin/RangedCombatMixin.java
+@@ -4,6 +4,7 @@ import net.hehex.everythingmod.ranged.RangedArrows;
+ import net.hehex.everythingmod.ranged.RangedSets;
+ import net.hehex.everythingmod.ranged.RangedWeapons;
+ import net.hehex.everythingmod.rune.RuneCombat;
++import net.hehex.everythingmod.rune.RuneStats;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.damagesource.DamageSource;
+ import net.minecraft.world.entity.LivingEntity;
+@@ -58,7 +59,7 @@ public abstract class RangedCombatMixin {
+             this.everythingMod$drawAccumulator = 0.5D;
+         }
+ 
+-        this.everythingMod$drawAccumulator += RangedSets.attackSpeedBonus(self);
++        this.everythingMod$drawAccumulator += RangedSets.attackSpeedBonus(self) + RuneStats.drawSpeed(usingItem);
+ 
+         while (this.everythingMod$drawAccumulator >= 1.0D && this.useItemRemaining > 1) {
+             this.everythingMod$drawAccumulator -= 1.0D;
+diff --git a/src/main/java/net/hehex/everythingmod/ranged/RangedArrows.java b/src/main/java/net/hehex/everythingmod/ranged/RangedArrows.java
+index c6d45a4..ee535d9 100644
+--- a/src/main/java/net/hehex/everythingmod/ranged/RangedArrows.java
++++ b/src/main/java/net/hehex/everythingmod/ranged/RangedArrows.java
+@@ -2,11 +2,20 @@ package net.hehex.everythingmod.ranged;
+ 
+ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
++import it.unimi.dsi.fastutil.objects.Object2IntMap;
++import net.hehex.everythingmod.rune.RuneStats;
++import net.minecraft.core.Holder;
++import net.minecraft.core.component.DataComponents;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.EntityTypes;
+ import net.minecraft.world.entity.projectile.Projectile;
+ import net.minecraft.world.item.BowItem;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.item.enchantment.Enchantment;
++import net.minecraft.world.item.enchantment.Enchantments;
++import net.minecraft.world.item.enchantment.ItemEnchantments;
+ 
+ import java.util.HashMap;
+ import java.util.Map;
+@@ -61,6 +70,41 @@ public final class RangedArrows {
+         }
+ 
+         DAMAGE.put(entity.getUUID(), (float) RangedWeapons.damage(weapon, player, stage));
++
++        applyVelocityRune(entity, weapon, player);
++    }
++
++    /** Velocity Rune: szybsza strzała (od 5.) i szansa na zwrot strzały (10.). */
++    private static void applyVelocityRune(Entity arrow, ItemStack weapon, ServerPlayer player) {
++        double speed = RuneStats.arrowSpeed(weapon);
++
++        if (speed > 0.0D) {
++            arrow.setDeltaMovement(arrow.getDeltaMovement().scale(1.0D + speed));
++        }
++
++        // Tylko zwykłe strzały, nie w creative i nie przy Infinity (tam nic nie ubywa).
++        if (arrow.getType() == EntityTypes.ARROW
++                && !player.isCreative()
++                && !hasInfinity(weapon)
++                && player.getRandom().nextDouble() < RuneStats.keepArrowChance(weapon)) {
++            player.getInventory().add(new ItemStack(Items.ARROW));
++        }
++    }
++
++    private static boolean hasInfinity(ItemStack weapon) {
++        ItemEnchantments enchantments = weapon.get(DataComponents.ENCHANTMENTS);
++
++        if (enchantments == null) {
++            return false;
++        }
++
++        for (Object2IntMap.Entry<Holder<Enchantment>> entry : enchantments.entrySet()) {
++            if (entry.getKey().is(Enchantments.INFINITY)) {
++                return true;
++            }
++        }
++
++        return false;
+     }
+ 
+     /** Stałe obrażenia dla tego pocisku albo null (wtedy liczy vanilla). */
+diff --git a/src/main/java/net/hehex/everythingmod/ranged/RangedWeapons.java b/src/main/java/net/hehex/everythingmod/ranged/RangedWeapons.java
+index 88bd4c4..096d7de 100644
+--- a/src/main/java/net/hehex/everythingmod/ranged/RangedWeapons.java
++++ b/src/main/java/net/hehex/everythingmod/ranged/RangedWeapons.java
+@@ -3,6 +3,7 @@ package net.hehex.everythingmod.ranged;
+ import it.unimi.dsi.fastutil.objects.Object2IntMap;
+ import net.hehex.everythingmod.melee.MeleeRounding;
+ import net.hehex.everythingmod.rune.RunePower;
++import net.hehex.everythingmod.rune.RuneStats;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.resources.ResourceKey;
+@@ -92,6 +93,9 @@ public final class RangedWeapons {
+ 
+         double bonus = wielder == null ? 0.0D : RangedSets.attackSpeedBonus(wielder);
+ 
++        // Velocity Rune: szybszy naciąg.
++        bonus += RuneStats.drawSpeed(weapon);
++
+         return MeleeRounding.roundAttackSpeed(20.0D / chargeTicks * (1.0D + bonus));
+     }
+ 
+diff --git a/src/main/java/net/hehex/everythingmod/rune/RuneCombat.java b/src/main/java/net/hehex/everythingmod/rune/RuneCombat.java
+index dd2917f..8d83756 100644
+--- a/src/main/java/net/hehex/everythingmod/rune/RuneCombat.java
++++ b/src/main/java/net/hehex/everythingmod/rune/RuneCombat.java
+@@ -45,8 +45,22 @@ public final class RuneCombat {
+     private RuneCombat() {
+     }
+ 
+-    public static final Identifier DAMAGE_ID =
+-            Identifier.fromNamespaceAndPath(EverythingMod.MOD_ID, "rune_power_damage");
++    public static final Identifier DAMAGE_ID = id("rune_power_damage");
++    public static final Identifier SPEED_ID = id("rune_swift_attack_speed");
++    private static final Identifier SWIFT_MOVE_ID = id("rune_swift_movement");
++    private static final Identifier KILL_BOOST_ID = id("rune_swift_kill_boost");
++    private static final Identifier MINING_ID = id("rune_mining_speed");
++
++    /** Swiftness 10: po zabójstwie +40% prędkości przez 3 sekundy. */
++    private static final double KILL_BOOST_AMOUNT = 0.40D;
++    private static final int KILL_BOOST_TICKS = 60;
++
++    /** Gracz -> pozostałe ticki przyspieszenia po zabójstwie. */
++    private static final Map<UUID, Integer> KILL_BOOST = new HashMap<>();
++
++    private static Identifier id(String path) {
++        return Identifier.fromNamespaceAndPath(EverythingMod.MOD_ID, path);
++    }
+ 
+     /** Życie celu tuż przed ciosem gracza (żeby policzyć faktycznie zadane obrażenia). */
+     private static final Map<UUID, Float> HEALTH_BEFORE = new HashMap<>();
+@@ -73,17 +87,66 @@ public final class RuneCombat {
+ 
+         ServerTickEvents.END_SERVER_TICK.register(server -> boostKnockback());
+ 
++        // Klient musi znać szybkość kopania (vanilla zwykle ją wysyła - na wszelki wypadek).
++        Attributes.BLOCK_BREAK_SPEED.value().setSyncable(true);
++
+         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
++            KILL_BOOST.clear();
+             HEALTH_BEFORE.clear();
+             KNOCKBACK.clear();
+         });
+     }
+ 
+-    /** +2% obrażeń za poziom dla broni w ręce (wywoływane co tick z MeleeSets). */
++    /** Bonusy atrybutów z run na przedmiocie w ręce (wywoływane co tick z MeleeSets). */
+     public static void apply(ServerPlayer player) {
++        ItemStack held = player.getMainHandItem();
++
+         MeleeSets.setModifier(player, Attributes.ATTACK_DAMAGE, DAMAGE_ID,
+-                RunePower.damageBonus(player.getMainHandItem()),
++                RunePower.damageBonus(held),
+                 AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
++
++        MeleeSets.setModifier(player, Attributes.ATTACK_SPEED, SPEED_ID,
++                RuneStats.swiftAttackSpeed(held),
++                AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
++
++        MeleeSets.setModifier(player, Attributes.MOVEMENT_SPEED, SWIFT_MOVE_ID,
++                RuneStats.swiftMovement(held),
++                AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
++
++        MeleeSets.setModifier(player, Attributes.BLOCK_BREAK_SPEED, MINING_ID,
++                RuneStats.miningSpeed(held),
++                AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
++
++        int boost = KILL_BOOST.getOrDefault(player.getUUID(), 0);
++
++        MeleeSets.setModifier(player, Attributes.MOVEMENT_SPEED, KILL_BOOST_ID,
++                boost > 0 ? KILL_BOOST_AMOUNT : 0.0D,
++                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
++
++        if (boost > 0) {
++            KILL_BOOST.put(player.getUUID(), boost - 1);
++        }
++    }
++
++    /** Dodaje XP runie i pokazuje komunikat przy awansie. */
++    static void gainXp(ServerPlayer player, ItemStack stack, RuneType type, float amount) {
++        int newLevel = Runes.addXp(stack, type, amount);
++
++        if (newLevel > 0) {
++            player.sendOverlayMessage(Component.translatable(
++                    "message.everything-mod.rune_level_up",
++                    Component.translatable(type.translationKey()),
++                    newLevel
++            ));
++            player.level().playSound(
++                    null,
++                    player.blockPosition(),
++                    SoundEvents.PLAYER_LEVELUP,
++                    SoundSource.PLAYERS,
++                    0.6F,
++                    1.4F
++            );
++        }
+     }
+ 
+     /**
+@@ -160,7 +223,7 @@ public final class RuneCombat {
+ 
+         ItemStack weapon = weaponFor(source, player);
+ 
+-        if (weapon == null || !Runes.has(weapon, RuneType.POWER)) {
++        if (weapon == null) {
+             return;
+         }
+ 
+@@ -174,21 +237,14 @@ public final class RuneCombat {
+             KNOCKBACK.add(target);
+         }
+ 
+-        int newLevel = Runes.addXp(weapon, RuneType.POWER, dealt);
+-
+-        if (newLevel > 0) {
+-            player.sendOverlayMessage(
+-                    Component.translatable("message.everything-mod.rune_level_up", newLevel)
+-            );
+-            player.level().playSound(
+-                    null,
+-                    player.blockPosition(),
+-                    SoundEvents.PLAYER_LEVELUP,
+-                    SoundSource.PLAYERS,
+-                    0.6F,
+-                    1.4F
+-            );
++        if (killed && RuneStats.swiftKillBoost(weapon)) {
++            KILL_BOOST.put(player.getUUID(), KILL_BOOST_TICKS);
+         }
++
++        // Runy od walki levelują się z zadanych obrażeń.
++        gainXp(player, weapon, RuneType.POWER, dealt);
++        gainXp(player, weapon, RuneType.SWIFTNESS, dealt);
++        gainXp(player, weapon, RuneType.VELOCITY, dealt);
+     }
+ 
+     private static void boostKnockback() {
+diff --git a/src/main/java/net/hehex/everythingmod/rune/RuneContent.java b/src/main/java/net/hehex/everythingmod/rune/RuneContent.java
+index 70f5c99..21a6d7a 100644
+--- a/src/main/java/net/hehex/everythingmod/rune/RuneContent.java
++++ b/src/main/java/net/hehex/everythingmod/rune/RuneContent.java
+@@ -49,6 +49,20 @@ public final class RuneContent {
+             new Item.Properties().stacksTo(16)
+     );
+ 
++    public static final Item SWIFTNESS_RUNE = rune("swiftness_rune");
++    public static final Item VELOCITY_RUNE = rune("velocity_rune");
++    public static final Item EXCAVATION_RUNE = rune("excavation_rune");
++    public static final Item LUMBER_RUNE = rune("lumber_rune");
++    public static final Item HARVEST_RUNE = rune("harvest_rune");
++
++    private static Item rune(String name) {
++        return ModItems.register(
++                ModItemIDs.create(name),
++                Item::new,
++                new Item.Properties().stacksTo(16)
++        );
++    }
++
+     public static final Item PURITY_STONE = ModItems.register(
+             ModItemIDs.create("purity_stone"),
+             Item::new,
+@@ -81,7 +95,9 @@ public final class RuneContent {
+ 
+         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS)
+                 .register(entries -> {
+-                    entries.accept(POWER_RUNE);
++                    for (RuneType type : RuneType.values()) {
++                        entries.accept(type.item());
++                    }
+                     entries.accept(PURITY_STONE);
+                 });
+     }
+diff --git a/src/main/java/net/hehex/everythingmod/rune/RuneStats.java b/src/main/java/net/hehex/everythingmod/rune/RuneStats.java
+new file mode 100644
+index 0000000..d85666e
+--- /dev/null
++++ b/src/main/java/net/hehex/everythingmod/rune/RuneStats.java
+@@ -0,0 +1,83 @@
++package net.hehex.everythingmod.rune;
++
++import net.minecraft.world.item.ItemStack;
++
++/**
++ * Efekty nowych run (Power ma własne w RunePower). Wartości 0 = brak efektu.
++ * Schemat: bonus co poziom, dodatek od 5. poziomu, specjalność na 10.
++ */
++public final class RuneStats {
++
++    private RuneStats() {
++    }
++
++    public static int level(ItemStack stack, RuneType type) {
++        RuneEntry entry = Runes.find(stack, type);
++        return entry == null ? 0 : entry.level();
++    }
++
++    /** Ile "poziomów dodatkowych" od 5. włącznie: 5 -> 1, ..., 10 -> 6. */
++    private static int extraLevels(int level) {
++        return Math.max(0, level - 4);
++    }
++
++    // ---- Swiftness (broń biała) ----
++    public static double swiftAttackSpeed(ItemStack stack) {
++        return 0.02D * level(stack, RuneType.SWIFTNESS);
++    }
++
++    public static double swiftMovement(ItemStack stack) {
++        return 0.02D * extraLevels(level(stack, RuneType.SWIFTNESS));
++    }
++
++    public static boolean swiftKillBoost(ItemStack stack) {
++        return level(stack, RuneType.SWIFTNESS) >= 10;
++    }
++
++    // ---- Velocity (łuk, kusza) ----
++    public static double drawSpeed(ItemStack stack) {
++        return 0.02D * level(stack, RuneType.VELOCITY);
++    }
++
++    public static double arrowSpeed(ItemStack stack) {
++        return 0.04D * extraLevels(level(stack, RuneType.VELOCITY));
++    }
++
++    public static double keepArrowChance(ItemStack stack) {
++        return level(stack, RuneType.VELOCITY) >= 10 ? 0.20D : 0.0D;
++    }
++
++    // ---- Excavation (kilof, łopata) i Lumber (siekiera) ----
++    public static double miningSpeed(ItemStack stack) {
++        return 0.04D * (level(stack, RuneType.EXCAVATION) + level(stack, RuneType.LUMBER));
++    }
++
++    public static double doubleOreChance(ItemStack stack) {
++        return 0.03D * extraLevels(level(stack, RuneType.EXCAVATION));
++    }
++
++    public static boolean areaMining(ItemStack stack) {
++        return level(stack, RuneType.EXCAVATION) >= 10;
++    }
++
++    public static double saveDurabilityChance(ItemStack stack) {
++        return 0.05D * extraLevels(level(stack, RuneType.LUMBER));
++    }
++
++    public static boolean treeFelling(ItemStack stack) {
++        return level(stack, RuneType.LUMBER) >= 10;
++    }
++
++    // ---- Harvest (motyka) ----
++    public static double extraCropChance(ItemStack stack) {
++        return 0.04D * level(stack, RuneType.HARVEST);
++    }
++
++    public static boolean areaHarvest(ItemStack stack) {
++        return level(stack, RuneType.HARVEST) >= 5;
++    }
++
++    public static boolean fastRegrowth(ItemStack stack) {
++        return level(stack, RuneType.HARVEST) >= 10;
++    }
++}
+diff --git a/src/main/java/net/hehex/everythingmod/rune/RuneTools.java b/src/main/java/net/hehex/everythingmod/rune/RuneTools.java
+new file mode 100644
+index 0000000..9f8ce34
+--- /dev/null
++++ b/src/main/java/net/hehex/everythingmod/rune/RuneTools.java
+@@ -0,0 +1,317 @@
++package net.hehex.everythingmod.rune;
++
++import it.unimi.dsi.fastutil.objects.Object2IntMap;
++import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
++import net.hehex.everythingmod.EverythingMod;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.core.Holder;
++import net.minecraft.core.component.DataComponents;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.Identifier;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.tags.BlockTags;
++import net.minecraft.tags.TagKey;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.enchantment.Enchantment;
++import net.minecraft.world.item.enchantment.Enchantments;
++import net.minecraft.world.item.enchantment.ItemEnchantments;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.CropBlock;
++import net.minecraft.world.level.block.NetherWartBlock;
++import net.minecraft.world.level.block.entity.BlockEntity;
++import net.minecraft.world.level.block.state.BlockState;
++
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.Deque;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++
++/**
++ * Runy narzędzi: Excavation (kilof/łopata), Lumber (siekiera), Harvest (motyka).
++ * Działają po zniszczeniu bloku. XP = zniszczone bloki / pnie / dojrzałe plony.
++ *
++ * Efekty obszarowe (3x3, ścinanie drzewa) można wyłączyć, kucając.
++ */
++public final class RuneTools {
++
++    private RuneTools() {
++    }
++
++    private static final int MAX_TREE_LOGS = 64;
++
++    private static final TagKey<Block> ORES = TagKey.create(
++            Registries.BLOCK,
++            Identifier.fromNamespaceAndPath(EverythingMod.MOD_ID, "rune_ores")
++    );
++
++    /** Trwa niszczenie obszarowe - kolejne bloki nie uruchamiają następnego obszaru. */
++    private static boolean chaining = false;
++
++    public static void initialize() {
++        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
++            if (world instanceof ServerLevel level && player instanceof ServerPlayer serverPlayer) {
++                onBreak(level, serverPlayer, pos, state, blockEntity);
++            }
++        });
++    }
++
++    private static void onBreak(
++            ServerLevel level,
++            ServerPlayer player,
++            BlockPos pos,
++            BlockState state,
++            BlockEntity blockEntity
++    ) {
++        ItemStack tool = player.getMainHandItem();
++
++        if (Runes.has(tool, RuneType.EXCAVATION)) {
++            excavate(level, player, tool, pos, state, blockEntity);
++        } else if (Runes.has(tool, RuneType.LUMBER)) {
++            lumber(level, player, tool, pos, state);
++        } else if (Runes.has(tool, RuneType.HARVEST)) {
++            harvest(level, player, tool, pos, state);
++        }
++    }
++
++    // ==========================================
++    // EXCAVATION
++    // ==========================================
++
++    private static void excavate(ServerLevel level, ServerPlayer player, ItemStack tool,
++                                 BlockPos pos, BlockState state, BlockEntity blockEntity) {
++
++        // Tylko bloki, do których to narzędzie się nadaje.
++        if (!tool.isCorrectToolForDrops(state)) {
++            return;
++        }
++
++        boolean ore = state.is(ORES);
++
++        // Silk Touch wykluczony: inaczej dałoby się w kółko kopać tę samą rudę.
++        if (ore && !hasSilkTouch(tool)
++                && player.getRandom().nextDouble() < RuneStats.doubleOreChance(tool)) {
++            Block.dropResources(state, level, pos, blockEntity, player, tool);
++        }
++
++        boolean area = RuneStats.areaMining(tool);
++        float hardness = state.getDestroySpeed(level, pos);
++
++        RuneCombat.gainXp(player, tool, RuneType.EXCAVATION, ore ? 5.0F : 1.0F);
++
++        if (area && !chaining && !player.isShiftKeyDown()) {
++            mineArea(level, player, tool, pos, hardness);
++        }
++    }
++
++    /** 3x3 w płaszczyźnie prostopadłej do kierunku patrzenia. */
++    private static void mineArea(ServerLevel level, ServerPlayer player, ItemStack tool,
++                                 BlockPos center, float centerHardness) {
++
++        boolean horizontal = Math.abs(player.getXRot()) > 45.0F;
++        boolean facingX = player.getDirection().getAxis() == Direction.Axis.X;
++
++        chaining = true;
++
++        try {
++            for (int a = -1; a <= 1; a++) {
++                for (int b = -1; b <= 1; b++) {
++                    if ((a == 0 && b == 0) || tool.isEmpty()) {
++                        continue;
++                    }
++
++                    BlockPos target;
++
++                    if (horizontal) {
++                        target = center.offset(a, 0, b);
++                    } else if (facingX) {
++                        target = center.offset(0, b, a);
++                    } else {
++                        target = center.offset(a, b, 0);
++                    }
++
++                    BlockState other = level.getBlockState(target);
++
++                    if (other.isAir() || !tool.isCorrectToolForDrops(other)) {
++                        continue;
++                    }
++
++                    float hardness = other.getDestroySpeed(level, target);
++
++                    // Bez bedrocka i bez dużo twardszych bloków (np. obsydian przy kamieniu).
++                    if (hardness < 0.0F || hardness > centerHardness + 2.0F) {
++                        continue;
++                    }
++
++                    player.gameMode.destroyBlock(target);
++                }
++            }
++        } finally {
++            chaining = false;
++        }
++    }
++
++    // ==========================================
++    // LUMBER
++    // ==========================================
++
++    private static void lumber(ServerLevel level, ServerPlayer player, ItemStack tool,
++                               BlockPos pos, BlockState state) {
++
++        if (!state.is(BlockTags.LOGS)) {
++            return;
++        }
++
++        // Od 5. poziomu: szansa, że siekiera nie straci wytrzymałości.
++        if (tool.getDamageValue() > 0
++                && player.getRandom().nextDouble() < RuneStats.saveDurabilityChance(tool)) {
++            tool.setDamageValue(tool.getDamageValue() - 1);
++        }
++
++        boolean fell = RuneStats.treeFelling(tool);
++
++        RuneCombat.gainXp(player, tool, RuneType.LUMBER, 1.0F);
++
++        if (fell && !chaining && !player.isShiftKeyDown()) {
++            fellTree(level, player, tool, pos);
++        }
++    }
++
++    /** Ścina połączone pnie (od tego miejsca w górę). Wymaga liści, żeby nie rozbierać domów. */
++    private static void fellTree(ServerLevel level, ServerPlayer player, ItemStack tool, BlockPos start) {
++
++        List<BlockPos> logs = new ArrayList<>();
++        Set<BlockPos> visited = new HashSet<>();
++        Deque<BlockPos> queue = new ArrayDeque<>();
++        boolean hasLeaves = false;
++
++        queue.add(start);
++        visited.add(start);
++
++        while (!queue.isEmpty() && logs.size() < MAX_TREE_LOGS) {
++            BlockPos current = queue.poll();
++
++            for (int dx = -1; dx <= 1; dx++) {
++                for (int dy = 0; dy <= 1; dy++) {
++                    for (int dz = -1; dz <= 1; dz++) {
++                        BlockPos next = current.offset(dx, dy, dz);
++
++                        if (!visited.add(next)) {
++                            continue;
++                        }
++
++                        BlockState other = level.getBlockState(next);
++
++                        if (other.is(BlockTags.LEAVES)) {
++                            hasLeaves = true;
++                        } else if (other.is(BlockTags.LOGS)) {
++                            logs.add(next);
++                            queue.add(next);
++                        }
++                    }
++                }
++            }
++        }
++
++        if (!hasLeaves) {
++            return;
++        }
++
++        chaining = true;
++
++        try {
++            for (BlockPos log : logs) {
++                if (player.getMainHandItem() != tool || tool.isEmpty()) {
++                    break;
++                }
++                player.gameMode.destroyBlock(log);
++            }
++        } finally {
++            chaining = false;
++        }
++    }
++
++    // ==========================================
++    // HARVEST
++    // ==========================================
++
++    private static boolean isMature(BlockState state) {
++        if (state.getBlock() instanceof CropBlock crop) {
++            return crop.isMaxAge(state);
++        }
++        return state.is(Blocks.NETHER_WART) && state.getValue(NetherWartBlock.AGE) >= 3;
++    }
++
++    private static void harvest(ServerLevel level, ServerPlayer player, ItemStack tool,
++                                BlockPos pos, BlockState state) {
++
++        if (!isMature(state)) {
++            return;
++        }
++
++        if (player.getRandom().nextDouble() < RuneStats.extraCropChance(tool)) {
++            Block.dropResources(state, level, pos, null, player, tool);
++        }
++
++        replant(level, pos, state, RuneStats.fastRegrowth(tool));
++
++        boolean area = RuneStats.areaHarvest(tool);
++
++        RuneCombat.gainXp(player, tool, RuneType.HARVEST, 1.0F);
++
++        if (area && !chaining && !player.isShiftKeyDown()) {
++            chaining = true;
++
++            try {
++                for (int dx = -1; dx <= 1; dx++) {
++                    for (int dz = -1; dz <= 1; dz++) {
++                        BlockPos other = pos.offset(dx, 0, dz);
++
++                        if ((dx != 0 || dz != 0) && isMature(level.getBlockState(other))) {
++                            player.gameMode.destroyBlock(other);
++                        }
++                    }
++                }
++            } finally {
++                chaining = false;
++            }
++        }
++    }
++
++    /** Sadzi ten sam plon od nowa (na 10. poziomie od razu trochę podrośnięty). */
++    private static void replant(ServerLevel level, BlockPos pos, BlockState state, boolean fast) {
++        BlockState replanted = null;
++
++        if (state.getBlock() instanceof CropBlock crop) {
++            replanted = crop.getStateForAge(fast ? 2 : 0);
++        } else if (state.is(Blocks.NETHER_WART)) {
++            replanted = Blocks.NETHER_WART.defaultBlockState().setValue(NetherWartBlock.AGE, fast ? 1 : 0);
++        }
++
++        if (replanted != null
++                && level.getBlockState(pos).isAir()
++                && replanted.canSurvive(level, pos)) {
++            level.setBlock(pos, replanted, 3);
++        }
++    }
++
++    private static boolean hasSilkTouch(ItemStack stack) {
++        ItemEnchantments enchantments = stack.get(DataComponents.ENCHANTMENTS);
++
++        if (enchantments == null) {
++            return false;
++        }
++
++        for (Object2IntMap.Entry<Holder<Enchantment>> entry : enchantments.entrySet()) {
++            if (entry.getKey().is(Enchantments.SILK_TOUCH)) {
++                return true;
++            }
++        }
++
++        return false;
++    }
++}
+diff --git a/src/main/java/net/hehex/everythingmod/rune/RuneType.java b/src/main/java/net/hehex/everythingmod/rune/RuneType.java
+index 3438c82..a8bfb62 100644
+--- a/src/main/java/net/hehex/everythingmod/rune/RuneType.java
++++ b/src/main/java/net/hehex/everythingmod/rune/RuneType.java
+@@ -13,15 +13,22 @@ import net.minecraft.world.item.ItemStack;
+  */
+ public enum RuneType {
+ 
+-    POWER("power", 10, "power_rune_weapons");
++    //        id            tag z pasującymi przedmiotami   XP na 1. poziom
++    POWER("power", "power_rune_weapons", 100),           // XP = zadane obrażenia
++    SWIFTNESS("swiftness", "swift_rune_weapons", 100),   // XP = zadane obrażenia
++    VELOCITY("velocity", "velocity_rune_weapons", 100),  // XP = obrażenia strzał
++    EXCAVATION("excavation", "excavation_rune_tools", 32), // XP = bloki (ruda = 5)
++    LUMBER("lumber", "lumber_rune_tools", 16),           // XP = ścięte pnie
++    HARVEST("harvest", "harvest_rune_tools", 32);        // XP = zebrane dojrzałe plony
+ 
+     public final String id;
+-    public final int maxLevel;
++    public final int maxLevel = 10;
++    private final int xpBase;
+     private final TagKey<Item> fitsTag;
+ 
+-    RuneType(String id, int maxLevel, String fitsTagName) {
++    RuneType(String id, String fitsTagName, int xpBase) {
+         this.id = id;
+-        this.maxLevel = maxLevel;
++        this.xpBase = xpBase;
+         this.fitsTag = TagKey.create(
+                 Registries.ITEM,
+                 Identifier.fromNamespaceAndPath(EverythingMod.MOD_ID, fitsTagName)
+@@ -29,11 +36,11 @@ public enum RuneType {
+     }
+ 
+     /**
+-     * XP potrzebne na przejście z poziomu "level" na kolejny (XP = zadane obrażenia):
+-     * 100, 175, 306, 536, 938, 1641, 2872, 5027, 8796, 15393 (razem ok. 35 800).
++     * XP potrzebne na przejście z poziomu "level" na kolejny: xpBase * 1.75^level.
++     * Dla run od obrażeń: 100, 175, 306, ... 15393 (razem ok. 35 800).
+      */
+     public float xpForNextLevel(int level) {
+-        return Math.round(100.0D * Math.pow(1.75D, level));
++        return Math.round(xpBase * Math.pow(1.75D, level));
+     }
+ 
+     public boolean fits(ItemStack stack) {
+@@ -43,6 +50,11 @@ public enum RuneType {
+     public Item item() {
+         return switch (this) {
+             case POWER -> RuneContent.POWER_RUNE;
++            case SWIFTNESS -> RuneContent.SWIFTNESS_RUNE;
++            case VELOCITY -> RuneContent.VELOCITY_RUNE;
++            case EXCAVATION -> RuneContent.EXCAVATION_RUNE;
++            case LUMBER -> RuneContent.LUMBER_RUNE;
++            case HARVEST -> RuneContent.HARVEST_RUNE;
+         };
+     }
+ 
+diff --git a/src/main/resources/assets/everything-mod/items/excavation_rune.json b/src/main/resources/assets/everything-mod/items/excavation_rune.json
+new file mode 100644
+index 0000000..cb71d02
+--- /dev/null
++++ b/src/main/resources/assets/everything-mod/items/excavation_rune.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "everything-mod:item/excavation_rune"
++  }
++}
+diff --git a/src/main/resources/assets/everything-mod/items/harvest_rune.json b/src/main/resources/assets/everything-mod/items/harvest_rune.json
+new file mode 100644
+index 0000000..e342ef7
+--- /dev/null
++++ b/src/main/resources/assets/everything-mod/items/harvest_rune.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "everything-mod:item/harvest_rune"
++  }
++}
+diff --git a/src/main/resources/assets/everything-mod/items/lumber_rune.json b/src/main/resources/assets/everything-mod/items/lumber_rune.json
+new file mode 100644
+index 0000000..a6adec4
+--- /dev/null
++++ b/src/main/resources/assets/everything-mod/items/lumber_rune.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "everything-mod:item/lumber_rune"
++  }
++}
+diff --git a/src/main/resources/assets/everything-mod/items/swiftness_rune.json b/src/main/resources/assets/everything-mod/items/swiftness_rune.json
+new file mode 100644
+index 0000000..6e5ec39
+--- /dev/null
++++ b/src/main/resources/assets/everything-mod/items/swiftness_rune.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "everything-mod:item/swiftness_rune"
++  }
++}
+diff --git a/src/main/resources/assets/everything-mod/items/velocity_rune.json b/src/main/resources/assets/everything-mod/items/velocity_rune.json
+new file mode 100644
+index 0000000..aa23552
+--- /dev/null
++++ b/src/main/resources/assets/everything-mod/items/velocity_rune.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "everything-mod:item/velocity_rune"
++  }
++}
+diff --git a/src/main/resources/assets/everything-mod/lang/en_us.json b/src/main/resources/assets/everything-mod/lang/en_us.json
+index fda9062..70d1220 100644
+--- a/src/main/resources/assets/everything-mod/lang/en_us.json
++++ b/src/main/resources/assets/everything-mod/lang/en_us.json
+@@ -1,4 +1,52 @@
+ {
++  "item.everything-mod.swiftness_rune": "Swiftness Rune",
++  "item.everything-mod.velocity_rune": "Velocity Rune",
++  "item.everything-mod.excavation_rune": "Excavation Rune",
++  "item.everything-mod.lumber_rune": "Lumber Rune",
++  "item.everything-mod.harvest_rune": "Harvest Rune",
++  "rune.everything-mod.swiftness": "Swiftness Rune",
++  "rune.everything-mod.velocity": "Velocity Rune",
++  "rune.everything-mod.excavation": "Excavation Rune",
++  "rune.everything-mod.lumber": "Lumber Rune",
++  "rune.everything-mod.harvest": "Harvest Rune",
++
++  "tooltip.everything-mod.swiftness_rune.1": "Melee weapons. Levels up by dealing damage (max 10)",
++  "tooltip.everything-mod.swiftness_rune.2": "+2% attack speed per level",
++  "tooltip.everything-mod.swiftness_rune.3": "From level 5: +2% movement speed per level while held",
++  "tooltip.everything-mod.swiftness_rune.4": "Level 10: speed burst after a kill",
++  "tooltip.everything-mod.velocity_rune.1": "Bows and crossbows. Levels up by dealing damage (max 10)",
++  "tooltip.everything-mod.velocity_rune.2": "+2% draw speed per level",
++  "tooltip.everything-mod.velocity_rune.3": "From level 5: +4% arrow speed per level",
++  "tooltip.everything-mod.velocity_rune.4": "Level 10: 20% chance to keep the arrow",
++  "tooltip.everything-mod.excavation_rune.1": "Pickaxes and shovels. Levels up by mining (ores count x5)",
++  "tooltip.everything-mod.excavation_rune.2": "+4% mining speed per level",
++  "tooltip.everything-mod.excavation_rune.3": "From level 5: +3% double ore drop chance per level",
++  "tooltip.everything-mod.excavation_rune.4": "Level 10: 3x3 mining (sneak to disable)",
++  "tooltip.everything-mod.lumber_rune.1": "Axes. Levels up by chopping logs (max 10)",
++  "tooltip.everything-mod.lumber_rune.2": "+4% chopping speed per level",
++  "tooltip.everything-mod.lumber_rune.3": "From level 5: +5% chance per level not to use durability",
++  "tooltip.everything-mod.lumber_rune.4": "Level 10: fells whole trees (sneak to disable)",
++  "tooltip.everything-mod.harvest_rune.1": "Hoes. Replants harvested crops automatically",
++  "tooltip.everything-mod.harvest_rune.2": "+4% extra crop drop chance per level",
++  "tooltip.everything-mod.harvest_rune.3": "From level 5: harvests 3x3 (sneak to disable)",
++  "tooltip.everything-mod.harvest_rune.4": "Level 10: replanted crops start partly grown",
++
++  "tooltip.everything-mod.swift_attack_speed": "+%s%% attack speed",
++  "tooltip.everything-mod.swift_movement": "+%s%% movement speed",
++  "tooltip.everything-mod.swift_kill": "Speed burst after a kill",
++  "tooltip.everything-mod.velocity_draw": "+%s%% draw speed",
++  "tooltip.everything-mod.velocity_arrow": "+%s%% arrow speed",
++  "tooltip.everything-mod.velocity_keep": "%s%% chance to keep arrow",
++  "tooltip.everything-mod.mining_speed": "+%s%% mining speed",
++  "tooltip.everything-mod.double_ore": "%s%% double ore chance",
++  "tooltip.everything-mod.area_mining": "3x3 mining",
++  "tooltip.everything-mod.save_durability": "%s%% chance to save durability",
++  "tooltip.everything-mod.tree_felling": "Fells whole trees",
++  "tooltip.everything-mod.replant": "Replants crops",
++  "tooltip.everything-mod.extra_crops": "%s%% extra drop chance",
++  "tooltip.everything-mod.area_harvest": "3x3 harvest",
++  "tooltip.everything-mod.fast_regrowth": "Faster regrowth",
++
+   "block.everything-mod.runesmithing_table": "Runesmithing Table",
+   "item.everything-mod.runesmithing_table": "Runesmithing Table",
+   "item.everything-mod.power_rune": "Power Rune",
+@@ -10,7 +58,7 @@
+   "gui.everything_mod.rune.duplicate": "Already has this rune",
+   "gui.everything_mod.rune.full": "No free socket",
+   "gui.everything_mod.rune.no_runes": "No runes to remove",
+-  "message.everything-mod.rune_level_up": "Power Rune reached level %s!",
++  "message.everything-mod.rune_level_up": "%s reached level %s!",
+   "tooltip.everything-mod.power_rune.1": "Weapons only. Levels up by dealing damage (max 10)",
+   "tooltip.everything-mod.power_rune.2": "+2% damage per level",
+   "tooltip.everything-mod.power_rune.3": "From level 5: +5% Sharpness/Power/Smite strength per level",
+diff --git a/src/main/resources/assets/everything-mod/models/item/excavation_rune.json b/src/main/resources/assets/everything-mod/models/item/excavation_rune.json
+new file mode 100644
+index 0000000..8e710ec
+--- /dev/null
++++ b/src/main/resources/assets/everything-mod/models/item/excavation_rune.json
+@@ -0,0 +1,6 @@
++{
++  "parent": "minecraft:item/generated",
++  "textures": {
++    "layer0": "everything-mod:item/excavation_rune"
++  }
++}
+diff --git a/src/main/resources/assets/everything-mod/models/item/harvest_rune.json b/src/main/resources/assets/everything-mod/models/item/harvest_rune.json
+new file mode 100644
+index 0000000..3eb5532
+--- /dev/null
++++ b/src/main/resources/assets/everything-mod/models/item/harvest_rune.json
+@@ -0,0 +1,6 @@
++{
++  "parent": "minecraft:item/generated",
++  "textures": {
++    "layer0": "everything-mod:item/harvest_rune"
++  }
++}
+diff --git a/src/main/resources/assets/everything-mod/models/item/lumber_rune.json b/src/main/resources/assets/everything-mod/models/item/lumber_rune.json
+new file mode 100644
+index 0000000..eebd20a
+--- /dev/null
++++ b/src/main/resources/assets/everything-mod/models/item/lumber_rune.json
+@@ -0,0 +1,6 @@
++{
++  "parent": "minecraft:item/generated",
++  "textures": {
++    "layer0": "everything-mod:item/lumber_rune"
++  }
++}
+diff --git a/src/main/resources/assets/everything-mod/models/item/swiftness_rune.json b/src/main/resources/assets/everything-mod/models/item/swiftness_rune.json
+new file mode 100644
+index 0000000..d524e66
+--- /dev/null
++++ b/src/main/resources/assets/everything-mod/models/item/swiftness_rune.json
+@@ -0,0 +1,6 @@
++{
++  "parent": "minecraft:item/generated",
++  "textures": {
++    "layer0": "everything-mod:item/swiftness_rune"
++  }
++}
+diff --git a/src/main/resources/assets/everything-mod/models/item/velocity_rune.json b/src/main/resources/assets/everything-mod/models/item/velocity_rune.json
+new file mode 100644
+index 0000000..5b195a3
+--- /dev/null
++++ b/src/main/resources/assets/everything-mod/models/item/velocity_rune.json
+@@ -0,0 +1,6 @@
++{
++  "parent": "minecraft:item/generated",
++  "textures": {
++    "layer0": "everything-mod:item/velocity_rune"
++  }
++}
+diff --git a/src/main/resources/assets/everything-mod/textures/item/excavation_rune.png b/src/main/resources/assets/everything-mod/textures/item/excavation_rune.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..d06541ad69a70d8d2661724fa145af8a82b6de3d
+GIT binary patch
+literal 169
+zcmeAS@N?(olHy`uVBq!ia0vp^0wB!61|;P_|4#%`1)eUBAr*6y6BY;<EaF}hwe6+7
+z9dBY_okmr}1<{z@WxXom1{0I4nVFfJr_Pk^lHw6R;IQ|yok-ndJM}|)4%d3tEG(Qa
+z+}2pZdmv5PQ%`}lN2)<x*1+HaU*#M<2mj|c4r~l=|M0vucK0^HEmK!9FsL!h1wZIo
+Ra}{VegQu&X%Q~loCIGHbIZprp
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/main/resources/assets/everything-mod/textures/item/harvest_rune.png b/src/main/resources/assets/everything-mod/textures/item/harvest_rune.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..2bd2c3499b373ce649d06b77283851abcb5c7942
+GIT binary patch
+literal 192
+zcmeAS@N?(olHy`uVBq!ia0vp^0wB!61|;P_|4#%`?Vc`<Ar*6y6BY;<EaF}hwe6+7
+z9dBY_okmr}1<{z@WxXom1{0I4nVFfJr_Pk^l2VJ|l9Z5;ShdN|AS89J!add(vu-bo
+zG}z+1`9L;D7<0m`M7;y)K*j~r13Zd1S$FU(*~^{KmXIu*%dn9_S@ls7YoMNk|MMFM
+oHU_tUc-|Vjdz;{vsjC<mf+H-eET<hg2XqpHr>mdKI;Vst0Ly(rW&i*H
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/main/resources/assets/everything-mod/textures/item/lumber_rune.png b/src/main/resources/assets/everything-mod/textures/item/lumber_rune.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e1e4bc0989b7c43dceb710cfc175c1dbb27be71
+GIT binary patch
+literal 184
+zcmeAS@N?(olHy`uVBq!ia0vp^0wB!61|;P_|4#%`^`0({Ar*6y6BY;<EaF}hwe6+7
+z9dBY_okmr}1<{z@WxXom1{0I4nVFfJr_Pk^l2VJ|l9Z5;uwn5tsNk5RaF6xHtc@Ex
+zjTmOL#k3``C;`<S?&BBJn3YhoD7GQ*vA|cRjSQ=~FT^(SFWA9gJ2#p6xS#By`Ql}7
+gZ@FCvTgAliTwQ&W?9$RLK&LQxy85}Sb4q9e0M_w3)c^nh
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/main/resources/assets/everything-mod/textures/item/swiftness_rune.png b/src/main/resources/assets/everything-mod/textures/item/swiftness_rune.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..e27ba2ffdbca3cf4d8b159437f60534b9ae4598c
+GIT binary patch
+literal 182
+zcmeAS@N?(olHy`uVBq!ia0vp^0wB!61|;P_|4#%`wVp1HAr*6y6BY;<EaF}hwe6+7
+z9dBY_okmr}1<{z@WxXom1{0I4nVFfJr_Pk^l2Xg*`u0O5IaRoXk!MHFOz!I)XVh*n
+z1o0fqWZ1~CoUyuQl4Q)bGe;AIQyDhSDwJwi!#F=}4%-B#71<0`R>#@;=32Gb>%Y0R
+fwKvFpA{#?Spx&A2Q%7b39m3%0>gTe~DWM4fw^u#x
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/main/resources/assets/everything-mod/textures/item/velocity_rune.png b/src/main/resources/assets/everything-mod/textures/item/velocity_rune.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..536f9d90003b41743791c33fa531f3b13f563302
+GIT binary patch
+literal 186
+zcmeAS@N?(olHy`uVBq!ia0vp^0wB!61|;P_|4#%`jh-%!Ar*6y6BY;<EaF}hwe6+7
+z9dBY_okmr}1<{z@WxXom1{0I4nVFfJr_Pk^lHw6x&|J<r{Xxz`)~X+|4ZI1LT_!QU
+z7t(uZ%CesE#H>QerppXYW{*u9BF<Xy3Pdev7y6a5yFtRaU>CzowOb5dO8R(ZtV=oS
+i<8ExtmUfI@$;H4gpq<yL_h1*$F$|urelF{r5}E*$Og+T_
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/main/resources/data/everything-mod/recipe/excavation_rune.json b/src/main/resources/data/everything-mod/recipe/excavation_rune.json
+new file mode 100644
+index 0000000..601d4d8
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/recipe/excavation_rune.json
+@@ -0,0 +1,17 @@
++{
++  "type": "minecraft:crafting_shaped",
++  "category": "misc",
++  "key": {
++    "S": "minecraft:smooth_stone",
++    "X": "minecraft:iron_ingot",
++    "C": "minecraft:diamond"
++  },
++  "pattern": [
++    " X ",
++    "SCS",
++    " X "
++  ],
++  "result": {
++    "id": "everything-mod:excavation_rune"
++  }
++}
+diff --git a/src/main/resources/data/everything-mod/recipe/harvest_rune.json b/src/main/resources/data/everything-mod/recipe/harvest_rune.json
+new file mode 100644
+index 0000000..70f46ca
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/recipe/harvest_rune.json
+@@ -0,0 +1,17 @@
++{
++  "type": "minecraft:crafting_shaped",
++  "category": "misc",
++  "key": {
++    "S": "minecraft:smooth_stone",
++    "X": "minecraft:bone_meal",
++    "C": "minecraft:emerald"
++  },
++  "pattern": [
++    " X ",
++    "SCS",
++    " X "
++  ],
++  "result": {
++    "id": "everything-mod:harvest_rune"
++  }
++}
+diff --git a/src/main/resources/data/everything-mod/recipe/lumber_rune.json b/src/main/resources/data/everything-mod/recipe/lumber_rune.json
+new file mode 100644
+index 0000000..5aa2669
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/recipe/lumber_rune.json
+@@ -0,0 +1,17 @@
++{
++  "type": "minecraft:crafting_shaped",
++  "category": "misc",
++  "key": {
++    "S": "minecraft:smooth_stone",
++    "X": "minecraft:iron_ingot",
++    "C": "minecraft:apple"
++  },
++  "pattern": [
++    " X ",
++    "SCS",
++    " X "
++  ],
++  "result": {
++    "id": "everything-mod:lumber_rune"
++  }
++}
+diff --git a/src/main/resources/data/everything-mod/recipe/swiftness_rune.json b/src/main/resources/data/everything-mod/recipe/swiftness_rune.json
+new file mode 100644
+index 0000000..7f7ed16
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/recipe/swiftness_rune.json
+@@ -0,0 +1,17 @@
++{
++  "type": "minecraft:crafting_shaped",
++  "category": "misc",
++  "key": {
++    "S": "minecraft:smooth_stone",
++    "X": "minecraft:sugar",
++    "C": "minecraft:gold_ingot"
++  },
++  "pattern": [
++    " X ",
++    "SCS",
++    " X "
++  ],
++  "result": {
++    "id": "everything-mod:swiftness_rune"
++  }
++}
+diff --git a/src/main/resources/data/everything-mod/recipe/velocity_rune.json b/src/main/resources/data/everything-mod/recipe/velocity_rune.json
+new file mode 100644
+index 0000000..b3c3c7d
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/recipe/velocity_rune.json
+@@ -0,0 +1,17 @@
++{
++  "type": "minecraft:crafting_shaped",
++  "category": "misc",
++  "key": {
++    "S": "minecraft:smooth_stone",
++    "X": "minecraft:feather",
++    "C": "minecraft:flint"
++  },
++  "pattern": [
++    " X ",
++    "SCS",
++    " X "
++  ],
++  "result": {
++    "id": "everything-mod:velocity_rune"
++  }
++}
+diff --git a/src/main/resources/data/everything-mod/tags/block/rune_ores.json b/src/main/resources/data/everything-mod/tags/block/rune_ores.json
+new file mode 100644
+index 0000000..fc5b8dd
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/tags/block/rune_ores.json
+@@ -0,0 +1,13 @@
++{
++  "values": [
++    "#minecraft:coal_ores",
++    "#minecraft:iron_ores",
++    "#minecraft:copper_ores",
++    "#minecraft:gold_ores",
++    "#minecraft:redstone_ores",
++    "#minecraft:lapis_ores",
++    "#minecraft:diamond_ores",
++    "#minecraft:emerald_ores",
++    "minecraft:nether_quartz_ore"
++  ]
++}
+diff --git a/src/main/resources/data/everything-mod/tags/item/excavation_rune_tools.json b/src/main/resources/data/everything-mod/tags/item/excavation_rune_tools.json
+new file mode 100644
+index 0000000..c55084f
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/tags/item/excavation_rune_tools.json
+@@ -0,0 +1,6 @@
++{
++  "values": [
++    "#minecraft:pickaxes",
++    "#minecraft:shovels"
++  ]
++}
+diff --git a/src/main/resources/data/everything-mod/tags/item/harvest_rune_tools.json b/src/main/resources/data/everything-mod/tags/item/harvest_rune_tools.json
+new file mode 100644
+index 0000000..1c2b142
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/tags/item/harvest_rune_tools.json
+@@ -0,0 +1,5 @@
++{
++  "values": [
++    "#minecraft:hoes"
++  ]
++}
+diff --git a/src/main/resources/data/everything-mod/tags/item/lumber_rune_tools.json b/src/main/resources/data/everything-mod/tags/item/lumber_rune_tools.json
+new file mode 100644
+index 0000000..9e6231e
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/tags/item/lumber_rune_tools.json
+@@ -0,0 +1,5 @@
++{
++  "values": [
++    "#minecraft:axes"
++  ]
++}
+diff --git a/src/main/resources/data/everything-mod/tags/item/swift_rune_weapons.json b/src/main/resources/data/everything-mod/tags/item/swift_rune_weapons.json
+new file mode 100644
+index 0000000..da00cee
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/tags/item/swift_rune_weapons.json
+@@ -0,0 +1,17 @@
++{
++  "values": [
++    "#minecraft:swords",
++    "#minecraft:axes",
++    {
++      "id": "#minecraft:spears",
++      "required": false
++    },
++    "minecraft:mace",
++    "minecraft:trident",
++    "everything-mod:iron_scythe",
++    "everything-mod:spawner_blade",
++    "everything-mod:demonic_blade",
++    "everything-mod:corrupted_devil",
++    "everything-mod:missing_texture"
++  ]
++}
+diff --git a/src/main/resources/data/everything-mod/tags/item/velocity_rune_weapons.json b/src/main/resources/data/everything-mod/tags/item/velocity_rune_weapons.json
+new file mode 100644
+index 0000000..b8dc1a4
+--- /dev/null
++++ b/src/main/resources/data/everything-mod/tags/item/velocity_rune_weapons.json
+@@ -0,0 +1,6 @@
++{
++  "values": [
++    "minecraft:bow",
++    "minecraft:crossbow"
++  ]
++}

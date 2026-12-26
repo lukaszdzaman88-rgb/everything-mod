@@ -49,6 +49,20 @@ public final class RuneContent {
             new Item.Properties().stacksTo(16)
     );
 
+    public static final Item SWIFTNESS_RUNE = rune("swiftness_rune");
+    public static final Item VELOCITY_RUNE = rune("velocity_rune");
+    public static final Item EXCAVATION_RUNE = rune("excavation_rune");
+    public static final Item LUMBER_RUNE = rune("lumber_rune");
+    public static final Item HARVEST_RUNE = rune("harvest_rune");
+
+    private static Item rune(String name) {
+        return ModItems.register(
+                ModItemIDs.create(name),
+                Item::new,
+                new Item.Properties().stacksTo(16)
+        );
+    }
+
     public static final Item PURITY_STONE = ModItems.register(
             ModItemIDs.create("purity_stone"),
             Item::new,
@@ -81,7 +95,9 @@ public final class RuneContent {
 
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS)
                 .register(entries -> {
-                    entries.accept(POWER_RUNE);
+                    for (RuneType type : RuneType.values()) {
+                        entries.accept(type.item());
+                    }
                     entries.accept(PURITY_STONE);
                 });
     }

@@ -3,6 +3,7 @@ package net.hehex.everythingmod.ranged;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.hehex.everythingmod.melee.MeleeRounding;
 import net.hehex.everythingmod.rune.RunePower;
+import net.hehex.everythingmod.rune.RuneStats;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceKey;
@@ -91,6 +92,9 @@ public final class RangedWeapons {
         }
 
         double bonus = wielder == null ? 0.0D : RangedSets.attackSpeedBonus(wielder);
+
+        // Velocity Rune: szybszy naciąg.
+        bonus += RuneStats.drawSpeed(weapon);
 
         return MeleeRounding.roundAttackSpeed(20.0D / chargeTicks * (1.0D + bonus));
     }

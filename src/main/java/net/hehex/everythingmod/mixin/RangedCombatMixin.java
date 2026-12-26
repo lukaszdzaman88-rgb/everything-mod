@@ -4,6 +4,7 @@ import net.hehex.everythingmod.ranged.RangedArrows;
 import net.hehex.everythingmod.ranged.RangedSets;
 import net.hehex.everythingmod.ranged.RangedWeapons;
 import net.hehex.everythingmod.rune.RuneCombat;
+import net.hehex.everythingmod.rune.RuneStats;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -58,7 +59,7 @@ public abstract class RangedCombatMixin {
             this.everythingMod$drawAccumulator = 0.5D;
         }
 
-        this.everythingMod$drawAccumulator += RangedSets.attackSpeedBonus(self);
+        this.everythingMod$drawAccumulator += RangedSets.attackSpeedBonus(self) + RuneStats.drawSpeed(usingItem);
 
         while (this.everythingMod$drawAccumulator >= 1.0D && this.useItemRemaining > 1) {
             this.everythingMod$drawAccumulator -= 1.0D;

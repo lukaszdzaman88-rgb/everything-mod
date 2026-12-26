@@ -26,7 +26,7 @@ public final class ReaperItems {
     public static final Item IRON_SCYTHE = ModItems.register(
             ModItemIDs.create("iron_scythe"),
             properties -> new ScytheItem(properties, 4),
-            new Item.Properties().sword(ToolMaterial.IRON, 2.0F, -2.6F)
+            new Item.Properties().sword(ToolMaterial.IRON, 2.0F, -2.4F)
     );
 
     public static final Item REAPER_HELMET = ModItems.register(

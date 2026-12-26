@@ -45,8 +45,22 @@ public final class RuneCombat {
     private RuneCombat() {
     }
 
-    public static final Identifier DAMAGE_ID =
-            Identifier.fromNamespaceAndPath(EverythingMod.MOD_ID, "rune_power_damage");
+    public static final Identifier DAMAGE_ID = id("rune_power_damage");
+    public static final Identifier SPEED_ID = id("rune_swift_attack_speed");
+    private static final Identifier SWIFT_MOVE_ID = id("rune_swift_movement");
+    private static final Identifier KILL_BOOST_ID = id("rune_swift_kill_boost");
+    private static final Identifier MINING_ID = id("rune_mining_speed");
+
+    /** Swiftness 10: po zabójstwie +40% prędkości przez 3 sekundy. */
+    private static final double KILL_BOOST_AMOUNT = 0.40D;
+    private static final int KILL_BOOST_TICKS = 60;
+
+    /** Gracz -> pozostałe ticki przyspieszenia po zabójstwie. */
+    private static final Map<UUID, Integer> KILL_BOOST = new HashMap<>();
+
+    private static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(EverythingMod.MOD_ID, path);
+    }
 
     /** Życie celu tuż przed ciosem gracza (żeby policzyć faktycznie zadane obrażenia). */
     private static final Map<UUID, Float> HEALTH_BEFORE = new HashMap<>();
@@ -73,17 +87,66 @@ public final class RuneCombat {
 
         ServerTickEvents.END_SERVER_TICK.register(server -> boostKnockback());
 
+        // Klient musi znać szybkość kopania (vanilla zwykle ją wysyła - na wszelki wypadek).
+        Attributes.BLOCK_BREAK_SPEED.value().setSyncable(true);
+
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            KILL_BOOST.clear();
             HEALTH_BEFORE.clear();
             KNOCKBACK.clear();
         });
     }
 
-    /** +2% obrażeń za poziom dla broni w ręce (wywoływane co tick z MeleeSets). */
+    /** Bonusy atrybutów z run na przedmiocie w ręce (wywoływane co tick z MeleeSets). */
     public static void apply(ServerPlayer player) {
+        ItemStack held = player.getMainHandItem();
+
         MeleeSets.setModifier(player, Attributes.ATTACK_DAMAGE, DAMAGE_ID,
-                RunePower.damageBonus(player.getMainHandItem()),
+                RunePower.damageBonus(held),
                 AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+
+        MeleeSets.setModifier(player, Attributes.ATTACK_SPEED, SPEED_ID,
+                RuneStats.swiftAttackSpeed(held),
+                AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+
+        MeleeSets.setModifier(player, Attributes.MOVEMENT_SPEED, SWIFT_MOVE_ID,
+                RuneStats.swiftMovement(held),
+                AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+
+        MeleeSets.setModifier(player, Attributes.BLOCK_BREAK_SPEED, MINING_ID,
+                RuneStats.miningSpeed(held),
+                AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+
+        int boost = KILL_BOOST.getOrDefault(player.getUUID(), 0);
+
+        MeleeSets.setModifier(player, Attributes.MOVEMENT_SPEED, KILL_BOOST_ID,
+                boost > 0 ? KILL_BOOST_AMOUNT : 0.0D,
+                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+
+        if (boost > 0) {
+            KILL_BOOST.put(player.getUUID(), boost - 1);
+        }
+    }
+
+    /** Dodaje XP runie i pokazuje komunikat przy awansie. */
+    static void gainXp(ServerPlayer player, ItemStack stack, RuneType type, float amount) {
+        int newLevel = Runes.addXp(stack, type, amount);
+
+        if (newLevel > 0) {
+            player.sendOverlayMessage(Component.translatable(
+                    "message.everything-mod.rune_level_up",
+                    Component.translatable(type.translationKey()),
+                    newLevel
+            ));
+            player.level().playSound(
+                    null,
+                    player.blockPosition(),
+                    SoundEvents.PLAYER_LEVELUP,
+                    SoundSource.PLAYERS,
+                    0.6F,
+                    1.4F
+            );
+        }
     }
 
     /**
@@ -160,7 +223,7 @@ public final class RuneCombat {
 
         ItemStack weapon = weaponFor(source, player);
 
-        if (weapon == null || !Runes.has(weapon, RuneType.POWER)) {
+        if (weapon == null) {
             return;
         }
 
@@ -174,21 +237,14 @@ public final class RuneCombat {
             KNOCKBACK.add(target);
         }
 
-        int newLevel = Runes.addXp(weapon, RuneType.POWER, dealt);
-
-        if (newLevel > 0) {
-            player.sendOverlayMessage(
-                    Component.translatable("message.everything-mod.rune_level_up", newLevel)
-            );
-            player.level().playSound(
-                    null,
-                    player.blockPosition(),
-                    SoundEvents.PLAYER_LEVELUP,
-                    SoundSource.PLAYERS,
-                    0.6F,
-                    1.4F
-            );
+        if (killed && RuneStats.swiftKillBoost(weapon)) {
+            KILL_BOOST.put(player.getUUID(), KILL_BOOST_TICKS);
         }
+
+        // Runy od walki levelują się z zadanych obrażeń.
+        gainXp(player, weapon, RuneType.POWER, dealt);
+        gainXp(player, weapon, RuneType.SWIFTNESS, dealt);
+        gainXp(player, weapon, RuneType.VELOCITY, dealt);
     }
 
     private static void boostKnockback() {

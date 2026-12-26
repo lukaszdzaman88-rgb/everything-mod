@@ -23,7 +23,7 @@ public final class SigilItems {
             ModItemIDs.create("demonic_blade"),
             properties -> new SigilWeaponItem(properties, "demonic_blade", 5, true),
             new Item.Properties()
-                    .sword(ToolMaterial.NETHERITE, 6.0F, -2.4F)
+                    .sword(ToolMaterial.NETHERITE, 5.0F, -2.4F)
     );
 
     // 23 obrażenia, 0.9 szybkości ataku
@@ -31,7 +31,7 @@ public final class SigilItems {
             ModItemIDs.create("corrupted_devil"),
             properties -> new SigilWeaponItem(properties, "corrupted_devil", 5, false),
             new Item.Properties()
-                    .sword(ToolMaterial.NETHERITE, 18.0F, -2.6F)
+                    .sword(ToolMaterial.NETHERITE, 15.0F, -2.4F)
     );
 
     // 60 obrażeń, 0.5 szybkości ataku
@@ -39,7 +39,7 @@ public final class SigilItems {
             ModItemIDs.create("missing_texture"),
             properties -> new SigilWeaponItem(properties, "missing_texture", 6, true),
             new Item.Properties()
-                    .sword(ToolMaterial.NETHERITE, 55.0F, -3F)
+                    .sword(ToolMaterial.NETHERITE, 45.0F, -2.4F)
     );
 
     public static void initialize() {
